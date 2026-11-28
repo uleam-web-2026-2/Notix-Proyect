@@ -62,3 +62,19 @@ func TestLogRequestsRecordsMethodPathAndStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestLogRequestsIncludesWebSocketStatusWithoutQuery(t *testing.T) {
+	var output bytes.Buffer
+	logger := log.New(&output, "", 0)
+	handler := LogRequests(logger, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusSwitchingProtocols)
+	}))
+	request := httptest.NewRequest(http.MethodGet, "/ws?token=TEST", nil)
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, request)
+
+	if got, want := output.String(), "GET /ws 101\n"; got != want {
+		t.Fatalf("log = %q, want %q", got, want)
+	}
+}

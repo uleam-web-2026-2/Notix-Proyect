@@ -15,10 +15,11 @@ El backend usa **capas clásicas** con separación por responsabilidad, organiza
 | `internal/repository/` | Consultas y escrituras de persistencia: tareas, cuentas y autorización/acceso a tablero. Traduce ausencia/conflicto en errores de dominio del repositorio. |
 | `internal/repository/filas/` | Código generado por sqlc v1.31.1 para las consultas declaradas en `db/consultas.sql`. |
 | `db/` y `sqlc.yaml` | Esquema acotado de `tareas`, consultas sqlc y configuración de generación de código. |
-| `internal/services/` | Reglas de negocio: autenticación y JWT, autorización de pertenencia al tablero, validación de tareas y transiciones. |
+| `internal/services/` | Reglas de negocio: autenticación y JWT, autorización de pertenencia al tablero, validación de tareas y transiciones; emite avisos de dominio sin depender del transporte WebSocket. |
 | `internal/handlers/` | Adaptadores HTTP: leen path/body, llaman al servicio y serializan respuestas JSON y errores con códigos HTTP. |
 | `internal/middleware/` | Exige el esquema Bearer, valida el JWT y pasa el principal autenticado en el contexto de la petición. |
-| `internal/httpapi/` | Compone repositorios, servicios y handlers en el `ServeMux`; contiene además la prueba de integración del router. |
+| `internal/httpapi/` | Compone repositorios, servicios y handlers en el `ServeMux`; aplica límite de login y CORS, y contiene la prueba de integración del router. |
+| `internal/transporte/` | Autentica las conexiones WebSocket y entrega avisos a los usuarios o roles correspondientes. |
 | `docs/` | OpenAPI, colección Bruno de demostración y documentación del proyecto/hitos. `docs/openapi.yaml` incluye explícitamente operaciones planeadas además de las disponibles. |
 | `go.mod` | Módulo y dependencias Go: JWT, godotenv, bcrypt vía `x/crypto`, GORM y driver PostgreSQL. |
 | `docker-compose.yml` | Servicio local de PostgreSQL para desarrollo, según el README. |
@@ -31,7 +32,7 @@ La estructura de carpetas se describe a partir de los archivos consultados; no s
 ## Flujo de una petición
 
 1. `main.go migrate` conecta con el usuario de migración, ejecuta las migraciones GORM, crea los datos demo y asigna permisos al usuario de la API. En el modo normal, el servidor conecta como usuario de ejecución y construye el repositorio compuesto de tareas con sqlc y GORM.
-2. `internal/httpapi/router.go` recibe el repositorio de tareas por interfaz, crea los repositorios de acceso/cuentas, servicios y handlers, y registra las rutas.
+2. `internal/httpapi/router.go` recibe el repositorio de tareas por interfaz, crea los repositorios de acceso/cuentas y servicios, conecta el servicio de tareas con `Avisos`, y registra rutas HTTP y WebSocket. También aplica CORS y limita los intentos de login.
 3. En rutas protegidas, `middleware.RequireAuth` lee `Authorization: Bearer ...`, valida JWT y adjunta el identificador/rol al contexto. Sin token válido responde `401`.
 4. El handler valida/decodifica datos HTTP y llama al servicio correspondiente.
 5. El servicio aplica reglas de acceso y negocio mediante la interfaz del repositorio. El adaptador compuesto `TareaSqlcRepository` usa sqlc para `FindByID` y `UpdateState`; delega `ListByBoard`, `Create` y `FindColumn` al repositorio GORM embebido. La consulta por ID complementa la tarea con la columna usando ese repositorio, necesaria para comprobar el tablero.
@@ -204,3 +205,28 @@ el usuario de la API no es dueño de los objetos y no puede ejecutar DDL como
 tareas. El usuario de administración conserva la capacidad de administrar
 roles y objetos y se usa solo para inicializar PostgreSQL.
 `docs/taller12/reto_usuarios.txt` registra los roles observados con `\du`.
+## Semana 13 · los avisos en tiempo real
+
+### D1 · Por qué WebSocket y no SSE ni sondeo
+
+Notix avisa al creador de una `Tarea` cuando cambia su estado. El mensaje viaja del servidor al navegador e incluye `tipo`, `id` y `estado`; el navegador no envía mensajes de aplicación por el WebSocket. El sondeo podría detectar el cambio después de su siguiente intervalo, con una demora máxima aproximada de ese intervalo, y generaría peticiones aunque no haya cambios. SSE bastaría para este flujo de un solo sentido: el navegador recibe eventos y las modificaciones siguen usando HTTP. Se usa WebSocket porque el punto 3 del taller lo exige, no porque el flujo actual necesite comunicación bidireccional. Su costo es mantener conexiones abiertas y gestionar su ciclo de vida, concurrencia, búferes y autorización por origen y token.
+
+### D2 · Quién recibe cada aviso
+
+La llave de `Avisos.canales` en `internal/transporte/avisos.go` es el ID del usuario convertido a texto decimal. `Conectar` la obtiene de `claims.UserID` y la convierte con `strconv.FormatUint`. El dueño del registro es `Tarea.CreadorID`, asignado en `TareaService.Create` desde el `userID` autenticado que recibe `TareaHandler.Create`. Después de guardar el cambio de estado, `TareaService.ChangeState` llama a `Enviar(fmt.Sprint(task.CreadorID), aviso)`. Ambas rutas producen la misma representación del ID, por lo que el aviso se busca en el canal del creador y no se difunde a todos los colaboradores.
+
+Cada cliente tiene un búfer de 16 avisos. Si está lento y el canal está lleno, `Enviar` no espera y descarta ese aviso por el `default`; así una conexión lenta no bloquea el cambio guardado. Si hubiera dos copias de la API, cada proceso tendría su propio mapa en memoria: una instancia no encontraría los WebSockets conectados a la otra. Haría falta distribuir los avisos mediante un componente compartido, por ejemplo un publicador/suscriptor; actualmente no existe esa distribución.
+
+### D3 · El token en la dirección
+
+`GET /ws` está registrado sin `RequireAuth` en `internal/httpapi/router.go` porque el WebSocket del navegador no permite establecer el encabezado `Authorization` como lo hace una petición HTTP normal. Por eso `Avisos.Conectar`, en `internal/transporte/avisos.go`, lee el token de la query y lo valida con `AuthService.Authenticate` antes de llamar a `websocket.Accept`; un token ausente o inválido recibe `401` antes del cambio de protocolo. `OriginPatterns` permite únicamente `http://localhost:5173`: el origen limita qué página puede abrir la conexión desde un navegador, pero no sustituye la autenticación del usuario.
+
+`middleware.LogRequests` registra `r.URL.Path`, no la query, para evitar que el token aparezca en el log de peticiones de la aplicación. La expiración JWT se valida al conectar; el código no vuelve a autenticar una conexión ya aceptada, así que el vencimiento del token no la cierra por sí solo. La conexión termina cuando se cierra el WebSocket o falla su lectura/escritura.
+
+## Semana 13 · reto: lo nuevo, al negocio
+
+### D4 · Cómo sabe a quién avisar
+
+`Avisos.Conectar` valida el JWT y obtiene el rol de `TokenClaims.Role`. Al registrar la conexión, conserva ese rol en un índice adicional por rol, además del índice por usuario que ya se usa para los avisos de cambio de estado. `TareaService.Create` notifica la creación después de guardar y solo pasa el ID del creador y el de la `Tarea`; no conoce WebSocket ni decide qué rol debe recibir el evento. `Avisos.AvisarCreacion` decide el destino: envía `tarea_nueva` con el ID a las conexiones del rol `propietario` y excluye al creador. El aviso `estado_cambiado` sigue dirigiéndose únicamente al canal asociado a `Tarea.CreadorID`.
+
+El rol se toma de los claims al conectar. Si el rol de una cuenta cambia mientras su WebSocket sigue abierto, el índice conserva el rol del token usado en esa conexión hasta que se desconecte; el nuevo rol se aplica al volver a autenticar y conectar. Esta decisión mantiene la difusión fuera del servicio, aunque no revoca de inmediato una conexión abierta si cambia el rol.

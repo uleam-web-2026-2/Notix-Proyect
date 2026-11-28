@@ -9,6 +9,9 @@ func LogRequests(logger *log.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		recorder := &statusRecorder{ResponseWriter: w}
 		next.ServeHTTP(recorder, r)
+		if recorder.status == 0 {
+			recorder.status = http.StatusOK
+		}
 		logger.Printf("%s %s %d", r.Method, r.URL.Path, recorder.status)
 	})
 }

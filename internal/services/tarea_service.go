@@ -18,10 +18,26 @@ var (
 type TareaService struct {
 	tasks  TareaRepository
 	access BoardAccessRepository
+	avisos Avisador
+}
+
+type Aviso struct {
+	Tipo   string `json:"tipo"`
+	ID     uint   `json:"id"`
+	Estado string `json:"estado,omitempty"`
+}
+
+type Avisador interface {
+	Enviar(quien string, aviso Aviso)
+	AvisarCreacion(creadorID, registroID uint)
 }
 
 func NewTareaService(tasks TareaRepository, access BoardAccessRepository) *TareaService {
 	return &TareaService{tasks: tasks, access: access}
+}
+
+func (s *TareaService) AvisarCon(avisos Avisador) {
+	s.avisos = avisos
 }
 
 func (s *TareaService) ListByBoard(userID, boardID uint) ([]models.Tarea, error) {
@@ -84,7 +100,14 @@ func (s *TareaService) Create(userID, columnID uint, title, content string) (mod
 	if err := s.tasks.Create(&task); err != nil {
 		return models.Tarea{}, err
 	}
-	return s.tasks.FindByID(task.ID)
+	created, err := s.tasks.FindByID(task.ID)
+	if err != nil {
+		return models.Tarea{}, err
+	}
+	if s.avisos != nil {
+		s.avisos.AvisarCreacion(userID, created.ID)
+	}
+	return created, nil
 }
 
 func (s *TareaService) ChangeState(userID, taskID uint, target string) (models.Tarea, error) {
@@ -104,6 +127,9 @@ func (s *TareaService) ChangeState(userID, taskID uint, target string) (models.T
 	}
 	if err := s.tasks.UpdateState(task.ID, task.Estado, target); err != nil {
 		return models.Tarea{}, err
+	}
+	if s.avisos != nil {
+		s.avisos.Enviar(fmt.Sprint(task.CreadorID), Aviso{Tipo: "estado_cambiado", ID: task.ID, Estado: target})
 	}
 	return s.tasks.FindByID(task.ID)
 }
