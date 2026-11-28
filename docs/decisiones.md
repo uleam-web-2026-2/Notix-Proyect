@@ -8,8 +8,8 @@ El backend usa **capas clásicas** con separación por responsabilidad, organiza
 
 | Ruta | Responsabilidad observada |
 | --- | --- |
-| `main.go` | Punto de entrada: carga configuración, conecta y migra/siembra la base de datos, registra los IDs de demostración y levanta el servidor HTTP. |
-| `config/` | Carga variables de entorno, aplica valores por defecto y valida puerto, TTL del token y secreto JWT. |
+| `main.go` | Punto de entrada: carga configuración; con el argumento `migrate` conecta, migra/siembra y asigna permisos, y en el modo normal conecta como usuario de la API y levanta el servidor HTTP. |
+| `config/` | Carga variables de entorno, aplica valores por defecto a la configuración no secreta y valida credenciales, puerto, TTL y secreto JWT. |
 | `database/` | Conexión PostgreSQL con GORM, migración de modelos y creación idempotente de cuentas/datos demo. |
 | `internal/models/` | Structs persistentes, relaciones GORM, nombres de tabla y constantes de roles, invitaciones y estados. |
 | `internal/repository/` | Consultas y escrituras de persistencia: tareas, cuentas y autorización/acceso a tablero. Traduce ausencia/conflicto en errores de dominio del repositorio. |
@@ -22,13 +22,15 @@ El backend usa **capas clásicas** con separación por responsabilidad, organiza
 | `docs/` | OpenAPI, colección Bruno de demostración y documentación del proyecto/hitos. `docs/openapi.yaml` incluye explícitamente operaciones planeadas además de las disponibles. |
 | `go.mod` | Módulo y dependencias Go: JWT, godotenv, bcrypt vía `x/crypto`, GORM y driver PostgreSQL. |
 | `docker-compose.yml` | Servicio local de PostgreSQL para desarrollo, según el README. |
+| `compose.yaml` | Stack de entrega local: PostgreSQL, inicialización de roles, migración de una sola ejecución y API con credenciales separadas. |
+| `docker/postgres/01-roles.sh` | Script de inicialización de PostgreSQL que crea el usuario de migración y el usuario limitado de la API, y asigna la propiedad del esquema. |
 | `.env.example` / `.env` | Plantilla de nombres de configuración y valores locales (el archivo `.env` se indica como ignorado por Git). |
 
 La estructura de carpetas se describe a partir de los archivos consultados; no se atribuyen a la API handlers para comentarios, tableros o columnas porque no están conectados al router.
 
 ## Flujo de una petición
 
-1. `main.go` carga configuración y prepara PostgreSQL. GORM migra `Usuario`, `Tablero`, `Columna`, `Tarea`, `TableroCompartido`, `Comentario` y `Cuenta`; luego obtiene el `*sql.DB` del pool y construye el repositorio compuesto de tareas.
+1. `main.go migrate` conecta con el usuario de migración, ejecuta las migraciones GORM, crea los datos demo y asigna permisos al usuario de la API. En el modo normal, el servidor conecta como usuario de ejecución y construye el repositorio compuesto de tareas con sqlc y GORM.
 2. `internal/httpapi/router.go` recibe el repositorio de tareas por interfaz, crea los repositorios de acceso/cuentas, servicios y handlers, y registra las rutas.
 3. En rutas protegidas, `middleware.RequireAuth` lee `Authorization: Bearer ...`, valida JWT y adjunta el identificador/rol al contexto. Sin token válido responde `401`.
 4. El handler valida/decodifica datos HTTP y llama al servicio correspondiente.
@@ -39,7 +41,7 @@ En autenticación, `POST /login` sigue el camino handler → servicio de autenti
 
 ## Decisiones respaldadas por el código
 
-- **Autenticación:** JWT firmado HS256; claims de usuario, rol, emisor, sujeto y vencimiento. El TTL por defecto es 8 horas y puede configurarse. Las contraseñas demo se generan y comparan con bcrypt. En desarrollo se permite un secreto por defecto; fuera de desarrollo se requiere `JWT_SECRET` de al menos 32 caracteres.
+- **Autenticación:** JWT firmado HS256; claims de usuario, rol, emisor, sujeto y vencimiento. El TTL por defecto es 8 horas y puede configurarse. Las contraseñas demo se generan y comparan con bcrypt. `JWT_SECRET` debe definirse mediante el entorno y tener al menos 32 caracteres en todos los entornos.
 - **Autorización:** la pertenencia al tablero se comprueba en servicios/repositorios para consultar o crear tareas. Solo el rol `propietario` puede cambiar el estado; un colaborador recibe `403`.
 - **Validación:** los handlers exigen JSON válido, rechazan claves desconocidas y limitan el cuerpo a 64 KiB. Los servicios validan título, longitud del contenido, columna y transiciones. El modelo de tarea incluye una restricción de estados permitidos en base de datos.
 - **Persistencia:** PostgreSQL con migración automática de GORM y relaciones/índices declarados en structs. En la configuración ejecutada por `main.go`, sqlc v1.31.1 genera la búsqueda por ID y la actualización condicional de estado; el adaptador GORM conserva las demás operaciones de tarea. La actualización condiciona la escritura al estado anterior para detectar conflictos concurrentes.
@@ -80,3 +82,125 @@ En una futura operación transaccional, todas las consultas sqlc del caso tendr�
 ### D6 · Alcance de esta entrega
 
 No se añadieron tablas, entidades ni código transaccional: el caso actual no contiene una operación de dos escrituras que lo justifique. Esta sección documenta el análisis y la opción para un requisito futuro; no afirma que `ConfirmarYCobrar`, pagos, comentarios automáticos ni una unidad de trabajo existan en Notix.
+## Semana 11 · el contenedor
+
+### D1 · Qué entra en la imagen
+
+La imagen final `notix:latest` ocupa 33,4 MB en disco (9,86 MB de contenido) e incluye el binario estático de 17,8 MB y los archivos mínimos de Distroless. Las herramientas de Go, las dependencias descargadas y el código fuente quedan en la etapa `compilacion`, que ocupa 1,62 GB en disco (386 MB de contenido). Sin `.dockerignore`, `.env` se enviaría en el contexto de construcción y quedaría en `/src` dentro de la etapa de compilación; no se copiaría a la imagen final, porque la etapa final solo copia `/servidor`. Excluirlo evita exponer el secreto en el contexto y en las capas/cache de compilación.
+
+### D2 · Dónde está la base, vista desde el contenedor
+
+Dentro de un contenedor, `localhost` apunta al propio contenedor, donde no corre PostgreSQL. La base del proyecto está publicada en el puerto `5434` de la máquina anfitriona; por eso el contenedor usa `host.docker.internal` como `DB_HOST` y conserva `DB_PORT=5434`. En un servidor, se configuraría el nombre DNS o dirección de la base accesible desde ese entorno, junto con sus credenciales y reglas de red; no se dependería de `host.docker.internal`.
+
+### D3 · Los puertos
+
+Se ejecutó `-p 8080:8080`: el primer `8080` es el puerto de la máquina al que se conecta Bruno y el segundo es el puerto dentro del contenedor. El segundo debe coincidir con `PORT=8080`, donde escucha la API. Si no coincide, Docker dirige el tráfico a un puerto sin servidor y la API no será accesible por ese mapeo.
+
+### D4 · La hora
+
+Las fechas de la respuesta 3 conservan el mismo instante: por ejemplo, `2026-10-24T11:54:47.280102-05:00` con `go run` y `2026-10-24T16:54:47.280102Z` en el contenedor. Distroless entrega UTC y la API serializa el instante con su zona/offset, por lo que cambió la representación, no la hora real. Se mantiene la fecha en UTC en el contenedor y los clientes deben interpretar el offset para mostrarla en su zona local.
+
+### Registro de peticiones HTTP
+
+El middleware de logging escribe en la salida estándar el método, la ruta y el código HTTP de cada petición, de modo que `docker logs` permite verificar las respuestas atendidas por el contenedor. No registra parámetros de consulta ni tokens.
+
+## Semana 11 · reto: la API y la base, juntas
+
+### D5 · Cómo encuentra la API a la base
+
+Compose pone ambos servicios en su red privada. La API usa `DB_HOST=postgres`, que es el nombre del servicio de la base, y `DB_PORT=5432`, el puerto interno de PostgreSQL. No usa `host.docker.internal` ni el puerto `5434`, que pertenece al acceso desde la máquina anfitriona configurado en `docker-compose.yml` para desarrollo.
+
+### D6 · El orden de arranque
+
+El servicio `postgres` tiene un `healthcheck` con `pg_isready`; `api` depende de que la base esté `service_healthy`. Así, Compose espera a que PostgreSQL acepte conexiones antes de iniciar la API y ejecutar sus migraciones y semillas. El 12 de noviembre de 2026 se probó desde volumen vacío tres veces seguidas con `docker compose down -v` y `docker compose up -d --build`; en las tres, PostgreSQL pasó a `healthy` y la API arrancó sin cambios al código Go.
+
+### D7 · Dónde quedan los datos
+
+El servicio PostgreSQL monta el volumen nombrado `notix-compose-data` en `/var/lib/postgresql/data`. `docker compose down` elimina contenedores y red, pero conserva ese volumen; `docker compose down -v` también lo elimina. Se comprobó el 12 de noviembre: la tabla `tareas` tenía 2 registros antes de `down`, y conservó los mismos 2 después de `up -d --build` sin `-v`.
+
+### D8 · Los secretos
+
+`compose.yaml` no contiene claves ni contraseñas literales. Tanto Compose como la aplicación exigen que `DB_PASSWORD` y `JWT_SECRET` estén definidas en el entorno; se pueden proporcionar desde el `.env` local o desde la terminal, y Compose las pasa a los servicios mediante interpolación. `JWT_SECRET` debe tener al menos 32 caracteres. `.env` está ignorado por Git; `.env.example` solo contiene los nombres de las variables, no sus valores. Para las pruebas de esta fase se usaron valores de desarrollo proporcionados al proceso Compose, sin crear un archivo `.env`.
+
+### D9 · Lo que se publica en la máquina
+
+Solo se publica el puerto de la API: `${PORT:-8080}` en la máquina hacia el mismo puerto en el contenedor. PostgreSQL no publica ningún puerto del host, por lo que no choca con el contenedor de la semana 3 en `5434`. Para consultar la base de Compose se puede usar `docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`.
+
+## Semana 12 · CORS, inyección y límite de login
+
+### D1 · SQL e intento de inyección
+
+La búsqueda revisó 22 coincidencias y clasificó 16 operaciones que construyen
+o ejecutan SQL. Los valores variables llegan a GORM mediante `?` o como
+identificadores numéricos ya validados; la auditoría no encontró una consulta
+que concatenara texto del cliente. La respuesta guardada en
+`docs/taller12/inyeccion.txt` fue `400 invalid_id`. Por ello no se cambió una
+consulta: el código ya separaba los valores del SQL.
+
+### D2 · Origen CORS
+
+La API permite `http://localhost:5173`, junto con GET, POST y PATCH y los
+encabezados Authorization y Content-Type. No usa `*` porque solo se configuró
+el origen conocido del frontend durante este taller. `main.go` envuelve el
+router con el handler CORS; las solicitudes OPTIONS no permitidas se contestan
+sin `Access-Control-Allow-Origin`. La evidencia `cors_no_permitido.txt`
+muestra que el servidor puede responder HTTP 200 a una petición previa, pero
+sin ese encabezado el navegador no entrega la respuesta al origen. En un
+despliegue habría que configurar el origen real del frontend.
+
+### D3 · Límite de intentos
+
+`POST /login` admite cinco intentos por IP en una ventana de un minuto. El
+sexto intento fue el primero en recibir `429 Too Many Requests`, con
+`Retry-After: 60`; el séptimo también recibió 429. Las cinco primeras
+respuestas fueron 401, con `X-RateLimit-Remaining` de 4 a 0. La evidencia
+completa está en `docs/taller12/rafaga.txt`. El límite se instala solo en
+`POST /login`, porque protege la comprobación de credenciales sin restringir
+las demás operaciones autenticadas.
+
+### D4 · IP usada por el limitador
+
+El middleware `ClientIPFromRemoteAddr` de chi lee la dirección de la conexión
+TCP y la coloca en el contexto; `httprate` la normaliza con
+`CanonicalizeIP` para identificar el contador por cliente. No se usa
+`X-Forwarded-For`, que podría ser enviado o alterado por el cliente. Si la API
+se publica detrás de un proxy, `RemoteAddr` identifica al proxy; el despliegue
+deberá configurar una resolución de IP que confíe únicamente en los proxies
+conocidos antes de esperar límites independientes por cliente.
+
+## Semana 12 · reto de mínimo privilegio
+
+### D5 · Usuario y permisos de la API
+
+Compose crea roles separados: `notix_admin` administra el clúster, el usuario
+de migración es dueño del esquema y de las tablas, y `notix_api` ejecuta el
+servidor. A `notix_api` se le concede `USAGE` en `public`, `SELECT` en
+`cuentas`, `usuarios`, `tableros`, `tableros_compartidos`, `columnas` y
+`tareas`, además de `INSERT` y `UPDATE` solo en `tareas` y `USAGE, SELECT` en
+`tareas_id_seq`. No tiene permiso de crear objetos ni es dueño de las tablas.
+Los seis estados de la columna «Con el usuario de la API (reto)» se
+conservaron; el resultado real de intentar `DROP TABLE tareas` fue
+`must be owner of table tareas`, registrado en `docs/taller12/reto_drop.txt`.
+
+### D6 · Quién crea y modifica las tablas
+
+La imagen de PostgreSQL ejecuta `docker/postgres/01-roles.sh` en el primer
+arranque de un volumen para crear los roles y separar la propiedad del
+esquema. Luego el servicio de una sola ejecución `migrate` conecta con el
+usuario de migración, corre `AutoMigrate`, aplica la siembra demo y otorga los
+permisos específicos de la API. El contenedor de la API espera a que esa tarea
+termine; durante sus reinicios solo conecta con `notix_api` y no intenta
+migrar. `docker compose down -v` y `docker compose up -d --build` se probaron
+desde cero el 19 de noviembre de 2026. Los secretos se pasaron al entorno de
+Compose; no se añadieron contraseñas al repositorio.
+
+### D7 · Alcance de una inyección bajo este rol
+
+La auditoría no halló una consulta vulnerable: el correo, los identificadores
+y el estado se envían a GORM como parámetros o valores tipados. Por tanto, las
+pruebas guardadas no lograron convertir esos datos en SQL ejecutable. Además,
+el usuario de la API no es dueño de los objetos y no puede ejecutar DDL como
+`DROP TABLE`; su alcance de escritura queda limitado a insertar y actualizar
+tareas. El usuario de administración conserva la capacidad de administrar
+roles y objetos y se usa solo para inicializar PostgreSQL.
+`docs/taller12/reto_usuarios.txt` registra los roles observados con `\du`.
