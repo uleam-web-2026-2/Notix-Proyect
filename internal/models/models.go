@@ -7,6 +7,11 @@ const (
 	EstadoEnProceso  = "en_proceso"
 	EstadoCompletado = "completado"
 
+	// PlanPrueba y PlanPro son los planes de un Tablero (hito 3).
+	// Solo el pago aprobado puede pasar un tablero a PlanPro.
+	PlanPrueba = "prueba"
+	PlanPro    = "pro"
+
 	RolPropietario      = "propietario"
 	RolColaborador      = "colaborador"
 	InvitacionPendiente = "pendiente"
@@ -28,6 +33,7 @@ type Tablero struct {
 	ID          uint      `gorm:"primaryKey" json:"id"`
 	Titulo      string    `gorm:"not null" json:"titulo"`
 	Descripcion string    `json:"descripcion"`
+	Plan        string    `gorm:"type:varchar(10);not null;default:'prueba';check:chk_tablero_plan,plan IN ('prueba','pro')" json:"plan"`
 	CreadorID   uint      `gorm:"not null;index" json:"creador_id"`
 	Creador     Usuario   `gorm:"foreignKey:CreadorID" json:"creador,omitempty"`
 	Creado      time.Time `gorm:"autoCreateTime" json:"creado"`
@@ -46,8 +52,8 @@ type Columna struct {
 func (Columna) TableName() string { return "columnas" }
 
 type Tarea struct {
-	ID        uint   `gorm:"primaryKey"`
-	Titulo    string `gorm:"not null"`
+	ID        uint      `gorm:"primaryKey"`
+	Titulo    string    `gorm:"not null"`
 	Contenido string
 	Estado    string    `gorm:"type:varchar(20);not null;default:'pendiente';check:chk_tarea_estado,estado IN ('pendiente','en_proceso','completado')"`
 	ColumnaID uint      `gorm:"not null;index"`
