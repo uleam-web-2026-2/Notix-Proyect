@@ -14,6 +14,7 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/joho/godotenv"
 
 	"pagos/db"
 	"pagos/internal/almacen"
@@ -30,6 +31,9 @@ func (e enLaCola) Publicar(ctx context.Context, r cobros.Resultado) error {
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	// Carga .env si existe (para desarrollo local); en producción las variables
+	// llegan del entorno y el archivo no existe, lo cual está bien.
+	_ = godotenv.Load()
 	baseDePagos := abrir("DATABASE_URL") // la base de pagos, solo suya
 	laCola := abrir("COLA_URL")          // la base de la API, con el usuario pagos_cola
 	if _, err := baseDePagos.Exec(db.Esquema); err != nil {
