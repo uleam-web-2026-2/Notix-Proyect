@@ -27,7 +27,7 @@ func Elegir(leer func(string) string) (asistente.Modelo, error) {
 		return Groq{
 			URL:    conDefecto("GROQ_URL", "https://api.groq.com"),
 			Clave:  leer("GROQ_API_KEY"),
-			Modelo: conDefecto("GROQ_MODELO", "llama-3.3-70b-versatile"),
+			Modelo: conDefecto("GROQ_MODELO", "qwen/qwen3.8-27b"),
 		}, nil
 	default:
 		return nil, fmt.Errorf("PROVEEDOR_IA no conocido: %q (gemini o groq)", proveedor)
