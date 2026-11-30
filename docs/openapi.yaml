@@ -21,6 +21,8 @@ tags:
     description: Invitaciones y permisos planificados.
   - name: Comentarios
     description: Operaciones planificadas de comentarios.
+  - name: Pagos
+    description: Pago de tableros vía cola de mensajes y microservicio de pagos.
 security:
   - bearerAuth: []
 paths:
@@ -289,6 +291,81 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /tableros/{id}/pago:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      operationId: pagarTablero
+      tags: [Pagos]
+      summary: Pide el cobro de un tablero en plan prueba
+      description: >-
+        Responde enseguida, sin esperar al microservicio de pagos: el pago
+        queda pendiente y su resultado llega por la cola (aviso pago_aprobado
+        o pago_rechazado por el WebSocket). Tarjeta 4242 4242 4242 4242 se aprueba;
+        4000 0000 0000 0002 se rechaza.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PagoNuevo"
+            example:
+              tarjeta: "4242 4242 4242 4242"
+              cupon: "BIENVENIDA10"
+      responses:
+        "202":
+          description: El pago quedó pendiente.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pago"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/PagoEnCurso"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    get:
+      operationId: verPagoTablero
+      tags: [Pagos]
+      summary: Devuelve el último pago de un tablero
+      responses:
+        "200":
+          description: El pago, con su estado actual.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pago"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /salud:
+    get:
+      operationId: salud
+      tags: [Autenticación]
+      summary: Responde ok si la API está viva
+      security: []
+      responses:
+        "200":
+          description: La API está viva.
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: ok
+        "405":
+          description: La ruta solo acepta GET.
   /tableros/{tableroID}/columnas:
     parameters:
       - $ref: "#/components/parameters/TableroID"
@@ -498,6 +575,12 @@ components:
         type: integer
         minimum: 1
   responses:
+    BadRequest:
+      description: El cuerpo no es válido o el id no es un entero positivo.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     Unauthorized:
       description: Falta token o no es válido.
       content:
@@ -524,6 +607,12 @@ components:
             $ref: "#/components/schemas/Error"
     UnprocessableEntity:
       description: Los datos o la transición no cumplen las reglas de negocio.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PagoEnCurso:
+      description: Ya hay un pago pendiente o aprobado para este tablero.
       content:
         application/json:
           schema:
@@ -737,3 +826,33 @@ components:
               type: string
             message:
               type: string
+    PagoNuevo:
+      type: object
+      required: [tarjeta]
+      properties:
+        tarjeta:
+          type: string
+          description: "16 dígitos. 4242424242424242 se aprueba; 4000000000000002 se rechaza."
+        cupon:
+          type: string
+          description: "Código de descuento opcional (p.ej. BIENVENIDA10)."
+    Pago:
+      type: object
+      required: [tablero_id, estado, monto, cupon, monto_cobrado, motivo]
+      properties:
+        tablero_id:
+          type: integer
+        estado:
+          type: string
+          enum: [pendiente, aprobado, rechazado]
+        monto:
+          type: integer
+          description: "Centavos, antes de aplicar el cupón."
+        cupon:
+          type: string
+        monto_cobrado:
+          type: integer
+          description: "Centavos; 0 mientras el pago está pendiente."
+        motivo:
+          type: string
+          description: "Razón del rechazo si el estado es rechazado; vacío en otro caso."

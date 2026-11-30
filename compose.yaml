@@ -10,9 +10,12 @@ services:
       API_DB_PASSWORD: ${API_DB_PASSWORD:?Define API_DB_PASSWORD en el archivo .env}
       MIGRATION_DB_USER: ${MIGRATION_DB_USER:-notix_migrator}
       MIGRATION_DB_PASSWORD: ${MIGRATION_DB_PASSWORD:?Define MIGRATION_DB_PASSWORD en el archivo .env}
+      # CLAVE_COLA es la contraseña literal de pagos_cola; el script 02-pagos.sh la usa con psql
+      CLAVE_COLA: ${CLAVE_COLA:?Define CLAVE_COLA en el archivo .env}
     volumes:
       - notix-compose-data:/var/lib/postgresql/data
       - ./docker/postgres/01-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
+      - ./docker/postgres/02-pagos.sh:/docker-entrypoint-initdb.d/02-pagos.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 3s
@@ -38,8 +41,29 @@ services:
       DB_SSLMODE: ${DB_SSLMODE:-disable}
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el archivo .env}
       TOKEN_TTL: ${TOKEN_TTL:-8h}
+      # COLA_URL_API: la API lee cobro_resuelto con su propia conexión (DB_*), no usa una URL aparte.
+      # El campo COLA_URL del api no es necesario; cola.Escuchar recibe el *sql.DB de GORM.
     ports:
       - "${PORT:-8080}:${PORT:-8080}"
+
+  # Hito 3: el microservicio de pagos. Base propia «pagos»; a la cola entra
+  # con pagos_cola. Para demo: docker compose stop pagos / start pagos.
+  pagos:
+    build: ./pagos
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      # DATABASE_URL: base propia de pagos; el superusuario la crea en 02-pagos.sh.
+      DATABASE_URL: postgres://${DB_USER:-notix_admin}:${DB_PASSWORD}@postgres:5432/pagos
+      # COLA_URL: pagos lee/escribe cola.mensajes con el usuario pagos_cola de mínimo privilegio.
+      # Si la clave tiene caracteres especiales (p.ej. @), defina CLAVE_COLA_URL con la versión
+      # URL-encoded (@ → %40) y úsela aquí; de lo contrario puede usar CLAVE_COLA directamente.
+      COLA_URL: postgres://pagos_cola:${CLAVE_COLA_URL:?Define CLAVE_COLA_URL (clave URL-encoded de pagos_cola) en el archivo .env}@postgres:5432/${DB_NAME:-notix}
+      PORT: "8091"
+    ports:
+      - "8091:8091"
 
   migrate:
     build:
@@ -61,6 +85,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el archivo .env}
       TOKEN_TTL: ${TOKEN_TTL:-8h}
       API_DB_USER: ${API_DB_USER:-notix_api}
+      PAGOS_COLA_USER: pagos_cola
 
 volumes:
   notix-compose-data:

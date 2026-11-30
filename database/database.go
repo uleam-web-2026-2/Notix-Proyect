@@ -8,6 +8,7 @@ import (
 
 	"notix/config"
 	"notix/internal/models"
+	"notix/internal/tableros"
 
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/driver/postgres"
@@ -49,6 +50,20 @@ func Connect(cfg config.Config) (*gorm.DB, error) {
 	return db, nil
 }
 
+// laCola crea la tabla de pendientes en su propio esquema.
+// pagos_cola solo tiene permiso sobre esta tabla; no puede leer tableros ni solicitudes.
+var laCola = []string{
+	"CREATE SCHEMA IF NOT EXISTS cola",
+	`CREATE TABLE IF NOT EXISTS cola.mensajes (
+		id           bigserial PRIMARY KEY,
+		tema         text NOT NULL,
+		cuerpo       jsonb NOT NULL,
+		creado_en    timestamptz NOT NULL DEFAULT now(),
+		procesado_en timestamptz
+	)`,
+	"CREATE INDEX IF NOT EXISTS mensajes_pendientes ON cola.mensajes (tema, id) WHERE procesado_en IS NULL",
+}
+
 func MigrateAndSeed(db *gorm.DB) (DemoData, error) {
 	if err := db.AutoMigrate(
 		&models.Usuario{},
@@ -58,8 +73,15 @@ func MigrateAndSeed(db *gorm.DB) (DemoData, error) {
 		&models.TableroCompartido{},
 		&models.Comentario{},
 		&models.Cuenta{},
+		&tableros.SolicitudPago{}, // hito 3
 	); err != nil {
 		return DemoData{}, fmt.Errorf("migrate database tables: %w", err)
+	}
+	// Hito 3: crea el esquema cola y su tabla de mensajes.
+	for _, orden := range laCola {
+		if err := db.Exec(orden).Error; err != nil {
+			return DemoData{}, fmt.Errorf("create queue schema: %w", err)
+		}
 	}
 	demo, err := SeedDemoData(db)
 	if err != nil {
@@ -87,10 +109,38 @@ func GrantAPIPrivileges(db *gorm.DB, apiUser string) error {
 		`GRANT SELECT ON TABLE cuentas, usuarios, tableros, tableros_compartidos, columnas, tareas TO ` + role,
 		`GRANT INSERT, UPDATE ON TABLE tareas TO ` + role,
 		`GRANT USAGE, SELECT ON SEQUENCE tareas_id_seq TO ` + role,
+		// Hito 3: solicitudes de pago y cola.
+		`GRANT SELECT, INSERT, UPDATE ON TABLE solicitudes_pago TO ` + role,
+		`GRANT USAGE, SELECT ON SEQUENCE solicitudes_pago_id_seq TO ` + role,
+		`GRANT USAGE ON SCHEMA cola TO ` + role,
+		`GRANT SELECT, INSERT, UPDATE ON TABLE cola.mensajes TO ` + role,
+		`GRANT USAGE, SELECT ON SEQUENCE cola.mensajes_id_seq TO ` + role,
+		// Hito 3: actualizar el plan del tablero cuando el pago se aprueba.
+		`GRANT UPDATE (plan) ON TABLE tableros TO ` + role,
 	}
 	for _, statement := range statements {
 		if err := db.Exec(statement).Error; err != nil {
 			return fmt.Errorf("grant API database privileges: %w", err)
+		}
+	}
+	return nil
+}
+
+// GrantColPrivileges da al usuario de la cola (pagos_cola) solo los permisos
+// necesarios sobre cola.mensajes. No puede leer tableros ni solicitudes.
+func GrantColPrivileges(db *gorm.DB, colUser string) error {
+	if !validRoleName.MatchString(colUser) {
+		return fmt.Errorf("invalid queue database role name %q", colUser)
+	}
+	role := `"` + colUser + `"`
+	statements := []string{
+		`GRANT USAGE ON SCHEMA cola TO ` + role,
+		`GRANT SELECT, INSERT, UPDATE ON TABLE cola.mensajes TO ` + role,
+		`GRANT USAGE, SELECT ON SEQUENCE cola.mensajes_id_seq TO ` + role,
+	}
+	for _, statement := range statements {
+		if err := db.Exec(statement).Error; err != nil {
+			return fmt.Errorf("grant queue database privileges: %w", err)
 		}
 	}
 	return nil

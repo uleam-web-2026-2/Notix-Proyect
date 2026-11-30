@@ -1,0 +1,41 @@
+name: Pruebas
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test ./... -v
+
+  # Hito 3: pagos es otro módulo (su propio go.mod): «go test ./...» de la
+  # raíz no entra en pagos/. Sus pruebas corren aparte, con un PostgreSQL
+  # para la prueba de la PRIMARY KEY.
+  pagos:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-retries 15
+    defaults:
+      run:
+        working-directory: pagos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: pagos/go.mod
+      - run: go test ./... -v
+        env:
+          PRUEBA_PAGOS_URL: postgres://postgres:postgres@localhost:5432/postgres

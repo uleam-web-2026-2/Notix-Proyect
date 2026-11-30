@@ -1,0 +1,5 @@
+.env
+.env.*
+!.env.example
+pagos_bin
+pagos_bin.exe
