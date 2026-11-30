@@ -40,8 +40,24 @@ services:
       DB_SSLMODE: ${DB_SSLMODE:-disable}
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el archivo .env}
       TOKEN_TTL: ${TOKEN_TTL:-8h}
+      COLA_URL: postgres://pagos_cola:${CLAVE_COLA}@postgres:5432/${DB_NAME:-notix}
     ports:
       - "${PORT:-8080}:${PORT:-8080}"
+
+  # Hito 3: el microservicio de pagos. Base propia «pagos_db»; a la cola
+  # entra con pagos_cola. Para demo: docker compose stop pagos / start pagos.
+  pagos:
+    build: ./pagos
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://postgres:${DB_PASSWORD}@postgres:5432/pagos
+      COLA_URL: postgres://pagos_cola:${CLAVE_COLA}@postgres:5432/${DB_NAME:-notix}
+      PORT: "8091"
+    ports:
+      - "8091:8091"
 
   migrate:
     build:
