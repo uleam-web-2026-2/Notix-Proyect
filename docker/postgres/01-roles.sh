@@ -18,6 +18,8 @@ CREATE ROLE :"api_user" LOGIN PASSWORD :'api_password';
 CREATE ROLE :"migration_user" LOGIN PASSWORD :'migration_password';
 GRANT CONNECT ON DATABASE :"database_name" TO :"api_user";
 GRANT CONNECT ON DATABASE :"database_name" TO :"migration_user";
+-- El migrador necesita CREATE ON DATABASE para poder crear el esquema cola (hito 3).
+GRANT CREATE ON DATABASE :"database_name" TO :"migration_user";
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 ALTER SCHEMA public OWNER TO :"migration_user";
 GRANT USAGE, CREATE ON SCHEMA public TO :"migration_user";
