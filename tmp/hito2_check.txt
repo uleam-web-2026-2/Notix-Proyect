@@ -1,7 +1,0 @@
---- HITO 2 REGRESION ---
-1. GET  /tableros/1/tareas           -> 200  (esperado 200)
-2. POST /tareas                           -> 201  id=22  (esperado 201)
-3. GET  /tareas/22                     -> 200  (esperado 200)
-4. PATCH pendiente->en_proceso            -> 200  (esperado 200)
-5. PATCH pendiente->completado (prohibida)-> 422  (esperado 409)
-6. PATCH colaborador (sin permiso)        -> 403  (esperado 403)

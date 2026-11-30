@@ -3,7 +3,8 @@
 .env.*
 !.env.example
 /coverage.out
+/tmp/
+/*.exe
 /S13_Hito3_Guia1_codigo_por_pasos (1)/
 /S13_Hito3_Guia2_codigo_por_pasos/
 !/S13_Hito3_Guia2_codigo_por_pasos/go.mod
-/S13_Hito3_Guia1_codigo_por_pasos (1)/
