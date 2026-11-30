@@ -1,5 +1,5 @@
 # Etapa 1: compilar, con todas las herramientas de Go
-FROM golang:1.27 AS compilacion
+FROM golang:1.24 AS compilacion
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
