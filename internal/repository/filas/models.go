@@ -9,11 +9,13 @@ import (
 )
 
 type Tarea struct {
-	ID        int64
-	Titulo    string
-	Contenido sql.NullString
-	Estado    string
-	ColumnaID int64
-	CreadorID int64
-	Creado    sql.NullTime
+	ID          int64
+	Titulo      string
+	Contenido   sql.NullString
+	Estado      string
+	Prioridad   string
+	FechaLimite sql.NullTime
+	ColumnaID   int64
+	CreadorID   int64
+	Creado      sql.NullTime
 }

@@ -100,7 +100,7 @@ func TestCrearTareaAvisaDespuesDeGuardar(t *testing.T) {
 	service := NewTareaService(store, fakeAccessStore{})
 	service.AvisarCon(avisador)
 
-	task, err := service.Create(7, 2, "Nueva tarea", "Contenido")
+	task, err := service.Create(7, 2, "Nueva tarea", "Contenido", "media", nil)
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
@@ -116,7 +116,7 @@ func TestCrearTareaFallidaNoAvisa(t *testing.T) {
 	service := NewTareaService(store, fakeAccessStore{})
 	service.AvisarCon(avisador)
 
-	if _, err := service.Create(7, 2, "Nueva tarea", "Contenido"); err == nil {
+	if _, err := service.Create(7, 2, "Nueva tarea", "Contenido", "media", nil); err == nil {
 		t.Fatal("Create() succeeded after the store failed")
 	}
 	if avisador.created {

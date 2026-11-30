@@ -91,6 +91,32 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /tareas/interpretar:
+    post:
+      operationId: interpretarFrase
+      tags: [Tareas]
+      summary: Convierte una frase en una tarea sugerida (IA); no guarda nada
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [texto]
+              properties:
+                texto: { type: string, maxLength: 300 }
+            example: { texto: "el viernes entregar el informe en la columna Por hacer" }
+      responses:
+        "200":
+          description: La tarea sugerida, para que la persona la confirme con POST /tareas
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sugerencia" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /tareas:
     post:
       operationId: crearTarea
@@ -617,7 +643,24 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    TooManyRequests:
+      description: Pasó el límite de uso del asistente de IA
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ServiceUnavailable:
+      description: El asistente no está disponible; el formulario sigue funcionando
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    Sugerencia:
+      type: object
+      required: [columna_id, titulo, contenido]
+      properties:
+        columna_id: { type: integer, description: "0 si la frase no nombra una columna" }
+        titulo: { type: string, maxLength: 150 }
+        contenido: { type: string, maxLength: 5000 }
     LoginRequest:
       type: object
       required: [correo, clave]
@@ -734,6 +777,13 @@ components:
         estado:
           type: string
           enum: [pendiente, en_proceso, completado]
+        prioridad:
+          type: string
+          enum: [baja, media, alta]
+        fecha_limite:
+          type: string
+          format: date-time
+          nullable: true
         columna_id:
           type: integer
         creador_id:
@@ -754,6 +804,14 @@ components:
         columna_id:
           type: integer
           minimum: 1
+        prioridad:
+          type: string
+          enum: [baja, media, alta]
+          default: media
+        fecha_limite:
+          type: string
+          format: date-time
+          nullable: true
     TareaUpdate:
       type: object
       properties:

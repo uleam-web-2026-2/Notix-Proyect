@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"notix/internal/models"
@@ -66,7 +67,7 @@ func (s *TareaService) Find(userID, taskID uint) (models.Tarea, error) {
 	return task, nil
 }
 
-func (s *TareaService) Create(userID, columnID uint, title, content string) (models.Tarea, error) {
+func (s *TareaService) Create(userID, columnID uint, title, content, prioridad string, fechaLimite *time.Time) (models.Tarea, error) {
 	title = strings.TrimSpace(title)
 	if title == "" || utf8.RuneCountInString(title) > 150 {
 		return models.Tarea{}, fmt.Errorf("%w: titulo is required and must be at most 150 characters", ErrInvalidInput)
@@ -76,6 +77,12 @@ func (s *TareaService) Create(userID, columnID uint, title, content string) (mod
 	}
 	if utf8.RuneCountInString(content) > 5000 {
 		return models.Tarea{}, fmt.Errorf("%w: contenido must be at most 5000 characters", ErrInvalidInput)
+	}
+	if prioridad == "" {
+		prioridad = "media"
+	}
+	if prioridad != "baja" && prioridad != "media" && prioridad != "alta" {
+		return models.Tarea{}, fmt.Errorf("%w: prioridad debe ser baja, media o alta", ErrInvalidInput)
 	}
 
 	column, err := s.tasks.FindColumn(columnID)
@@ -91,11 +98,13 @@ func (s *TareaService) Create(userID, columnID uint, title, content string) (mod
 	}
 
 	task := models.Tarea{
-		Titulo:    title,
-		Contenido: content,
-		Estado:    models.EstadoPendiente,
-		ColumnaID: columnID,
-		CreadorID: userID,
+		Titulo:      title,
+		Contenido:   content,
+		Estado:      models.EstadoPendiente,
+		Prioridad:   prioridad,
+		FechaLimite: fechaLimite,
+		ColumnaID:   columnID,
+		CreadorID:   userID,
 	}
 	if err := s.tasks.Create(&task); err != nil {
 		return models.Tarea{}, err

@@ -1,5 +1,5 @@
 -- name: BuscarTarea :one
-SELECT id, titulo, contenido, estado, columna_id, creador_id, creado
+SELECT id, titulo, contenido, estado, prioridad, fecha_limite, columna_id, creador_id, creado
 FROM tareas
 WHERE id = $1;
 

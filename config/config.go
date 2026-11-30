@@ -20,6 +20,8 @@ type Config struct {
 	DBSSLMode   string
 	JWTSecret   []byte
 	TokenExpiry time.Duration
+	TiempoIA    time.Duration // hito 3 IA: cuánto se espera al modelo (menos que TiempoEspera)
+	LimiteIA    int           // hito 3 IA: llamadas a la IA por usuario y por hora
 }
 
 func Load() (Config, error) {
@@ -48,6 +50,29 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("PORT must be an integer from 1 to 65535")
 	}
 
+	// Hito 3 · IA. El servidor corta peticiones a los 5 s (ReadHeaderTimeout).
+	// El modelo tiene un segundo menos para responder, así la API alcanza a
+	// devolver el 503 antes de que el servidor corte la conexión.
+	tiempoEspera := 5 * time.Second
+	if v := os.Getenv("TIEMPO_ESPERA_SEGUNDOS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 2 {
+			return Config{}, fmt.Errorf("TIEMPO_ESPERA_SEGUNDOS debe ser un entero de 2 o más, llegó %q", v)
+		}
+		tiempoEspera = time.Duration(n) * time.Second
+	}
+	tiempoIA := tiempoEspera - time.Second
+	if tiempoIA < time.Second {
+		tiempoIA = time.Second
+	}
+
+	limiteIA := 10
+	if v := os.Getenv("LIMITE_IA_POR_HORA"); v != "" {
+		if limiteIA, err = strconv.Atoi(v); err != nil || limiteIA < 1 || limiteIA > 20 {
+			return Config{}, fmt.Errorf("LIMITE_IA_POR_HORA debe ser un entero de 1 a 20, llegó %q", v)
+		}
+	}
+
 	return Config{
 		Port:        port,
 		DBHost:      envOrDefault("DB_HOST", "localhost"),
@@ -58,6 +83,8 @@ func Load() (Config, error) {
 		DBSSLMode:   envOrDefault("DB_SSLMODE", "disable"),
 		JWTSecret:   []byte(secret),
 		TokenExpiry: tokenExpiry,
+		TiempoIA:    tiempoIA,
+		LimiteIA:    limiteIA,
 	}, nil
 }
 

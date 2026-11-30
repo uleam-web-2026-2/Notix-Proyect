@@ -21,7 +21,7 @@ import (
 
 const frontendOrigin = "http://localhost:5173"
 
-func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRepository, svcPagos *tableros.Servicio) http.Handler {
+func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRepository, svcPagos *tableros.Servicio, svcAsistente *transporte.AsistenteHTTP) http.Handler {
 	accessRepository := repository.NewAccessRepository(db)
 	accountRepository := repository.NewAccountRepository(db)
 	tareaService := services.NewTareaService(tareaRepository, accessRepository)
@@ -64,6 +64,11 @@ func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRep
 	// Hito 3: rutas de pago de tableros.
 	if svcPagos != nil {
 		transporte.RutasDePago(mux, authService, svcPagos)
+	}
+
+	// Hito 3 · IA: ruta POST /tareas/interpretar.
+	if svcAsistente != nil {
+		transporte.RegistrarRutasAsistente(mux, authService, svcAsistente)
 	}
 
 	return middleware.LogRequests(log.Default(), withFrontendCORS(chimid.ClientIPFromRemoteAddr(mux)))

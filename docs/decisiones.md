@@ -230,3 +230,33 @@ Cada cliente tiene un búfer de 16 avisos. Si está lento y el canal está lleno
 `Avisos.Conectar` valida el JWT y obtiene el rol de `TokenClaims.Role`. Al registrar la conexión, conserva ese rol en un índice adicional por rol, además del índice por usuario que ya se usa para los avisos de cambio de estado. `TareaService.Create` notifica la creación después de guardar y solo pasa el ID del creador y el de la `Tarea`; no conoce WebSocket ni decide qué rol debe recibir el evento. `Avisos.AvisarCreacion` decide el destino: envía `tarea_nueva` con el ID a las conexiones del rol `propietario` y excluye al creador. El aviso `estado_cambiado` sigue dirigiéndose únicamente al canal asociado a `Tarea.CreadorID`.
 
 El rol se toma de los claims al conectar. Si el rol de una cuenta cambia mientras su WebSocket sigue abierto, el índice conserva el rol del token usado en esa conexión hasta que se desconecte; el nuevo rol se aplica al volver a autenticar y conectar. Esta decisión mantiene la difusión fuera del servicio, aunque no revoca de inmediato una conexión abierta si cambia el rol.
+
+## Semana 13 · hito 3 · IA: dos proveedores con una interfaz
+
+### D1 · Qué elegimos
+
+Dos adaptadores: **Google Gemini** (PROVEEDOR_IA=gemini) y **Groq** (PROVEEDOR_IA=groq).
+Ambos cumplen la interfaz sistente.Modelo declarada en internal/asistente.
+El negocio (Asistente.Interpretar) no importa 
+et/http ni internal/modelos:
+solo conoce la interfaz. Cambiar de proveedor es cambiar la variable de entorno.
+Para agregar un tercero basta con un archivo nuevo en internal/modelos/ y un
+case en Elegir; internal/asistente no se toca.
+
+### D2 · Qué descartamos
+
+- **SDK oficial de Gemini para Go:** agrega una dependencia grande, acopla el
+  código al proveedor y hace más difícil sustituirlo. La API REST con un cliente
+  HTTP estándar es suficiente y más portable.
+- **Llamada al modelo desde el handler o desde el cliente:** el handler no tiene
+  interfaz, cambiar de proveedor obliga a tocar el negocio (criterio 2.6). La
+  llamada desde el cliente expone la clave API al navegador.
+- **Un único proveedor:** la guía exige dos y la variable PROVEEDOR_IA en
+  Render.
+
+### D3 · Por qué
+
+La interfaz Modelo aísla al negocio del proveedor. Los adaptadores son los
+únicos que saben cómo armar la petición HTTP a cada API (cabecera distinta,
+formato de respuesta distinto). Las claves nunca están en el código: viven en
+variables de entorno (GEMINI_API_KEY, GROQ_API_KEY) y en Render.

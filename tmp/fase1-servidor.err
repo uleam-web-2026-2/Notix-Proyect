@@ -1,0 +1,6 @@
+2026/11/19 16:41:29 Demo IDs: board_id=1 owner_column_id=1 forbidden_task_id=1
+2026/11/19 16:41:29 Notix API listening on http://localhost:8080
+2026/11/19 16:41:38 GET /health 200
+2026/11/19 16:41:49 POST /login 200
+2026/11/19 16:41:49 GET /tareas/1 OR 1=1 400
+exit status 0xffffffff

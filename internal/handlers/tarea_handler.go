@@ -64,7 +64,7 @@ func (h *TareaHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entity := input.aEntidad()
-	task, err := h.tasks.Create(principal.UserID, entity.ColumnaID, entity.Titulo, entity.Contenido)
+	task, err := h.tasks.Create(principal.UserID, entity.ColumnaID, entity.Titulo, entity.Contenido, entity.Prioridad, entity.FechaLimite)
 	if err != nil {
 		writeServiceError(w, err)
 		return

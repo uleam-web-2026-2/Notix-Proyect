@@ -86,3 +86,21 @@ func (r *TareaRepository) FindColumn(id uint) (models.Columna, error) {
 	}
 	return column, nil
 }
+
+// ListColumnasByUser devuelve todas las columnas de los tableros a los que
+// el usuario pertenece (como creador o colaborador activo). Se usa para
+// darle al modelo de IA el contexto de columnas disponibles.
+func (r *TareaRepository) ListColumnasByUser(userID uint) ([]models.Columna, error) {
+	var cols []models.Columna
+	err := r.db.
+		Preload("Tablero").
+		Joins("JOIN tableros ON tableros.id = columnas.tablero_id").
+		Joins("LEFT JOIN tableros_compartidos tc ON tc.tablero_id = tableros.id AND tc.usuario_id = ? AND tc.estado_invitacion = 'activo'", userID).
+		Where("tableros.creador_id = ? OR tc.id IS NOT NULL", userID).
+		Order("tableros.id ASC, columnas.orden ASC").
+		Find(&cols).Error
+	if err != nil {
+		return nil, fmt.Errorf("list columns for user %d: %w", userID, err)
+	}
+	return cols, nil
+}

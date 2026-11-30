@@ -40,12 +40,17 @@ func (r *TareaSqlcRepository) FindByID(id uint) (models.Tarea, error) {
 		ID:        uint(row.ID),
 		Titulo:    row.Titulo,
 		Estado:    row.Estado,
+		Prioridad: row.Prioridad,
 		ColumnaID: uint(row.ColumnaID),
 		CreadorID: uint(row.CreadorID),
 		Columna:   column,
 	}
 	if row.Contenido.Valid {
 		task.Contenido = row.Contenido.String
+	}
+	if row.FechaLimite.Valid {
+		t := row.FechaLimite.Time
+		task.FechaLimite = &t
 	}
 	if row.Creado.Valid {
 		task.Creado = row.Creado.Time

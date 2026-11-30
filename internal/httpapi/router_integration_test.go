@@ -59,7 +59,7 @@ func TestTaskAPIIntegration(t *testing.T) {
 	defer tx.Rollback()
 
 	owner, collaborator, board, column, tasks := createIntegrationFixture(t, tx)
-	handler := NewRouter(tx, cfg, repository.NewTareaRepository(tx), nil)
+	handler := NewRouter(tx, cfg, repository.NewTareaRepository(tx), nil, nil)
 
 	response := performRequest(handler, http.MethodGet, fmt.Sprintf("/tableros/%d/tareas", board.ID), nil, "")
 	if response.Code != http.StatusUnauthorized {

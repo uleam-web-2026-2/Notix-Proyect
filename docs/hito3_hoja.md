@@ -58,3 +58,47 @@ Campo `clave` → `PRIMARY KEY` de la tabla `cobros` en la base `pagos`.
 ### 4.3 Prueba
 
 `TestMismoPagoDosVecesSeCobraUnaVez` en `pagos/internal/cobros`.
+
+---
+
+## Parte 7 · Inteligencia artificial
+
+### 7.1 La función
+
+El asistente convierte una frase en texto libre en una tarea sugerida.
+La persona escribe, por ejemplo, «el viernes entregar el informe en la columna
+Por hacer» y la API devuelve `{"columna_id": 1, "titulo": "Entregar informe", "contenido": ""}`.
+La IA **no guarda nada**: la persona revisa la sugerencia y la confirma con
+el `POST /tareas` de siempre.
+
+### 7.2 La ruta y un ejemplo
+
+```
+POST /tareas/interpretar
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"texto": "el viernes entregar el informe en la columna Por hacer"}
+```
+
+Respuesta 200:
+
+```json
+{"columna_id": 1, "titulo": "Entregar informe", "contenido": ""}
+```
+
+### 7.3 Los dos proveedores
+
+| Proveedor | Variable `PROVEEDOR_IA` | Modelo por defecto |
+| --- | --- | --- |
+| Google Gemini | `gemini` | `gemini-2.0-flash-lite` |
+| Groq | `groq` | `llama-3.3-70b-versatile` |
+
+### 7.4 La variable que los cambia
+
+`PROVEEDOR_IA=gemini` o `PROVEEDOR_IA=groq`. Cambiarla no toca el negocio
+(`internal/asistente`): solo cambia el adaptador en `internal/modelos`.
+
+### 7.5 El límite
+
+**10 llamadas por usuario por hora.** Pasado ese límite la API responde 429.

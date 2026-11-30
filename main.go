@@ -16,6 +16,8 @@ import (
 	"notix/internal/almacen"
 	"notix/internal/cola"
 	"notix/internal/httpapi"
+	"notix/internal/modelos"
+	"notix/internal/models"
 	"notix/internal/repository"
 	"notix/internal/tableros"
 	"notix/internal/transporte"
@@ -74,7 +76,26 @@ func run() error {
 	svcPagos := tableros.NuevoServicio(&almacen.Tableros{DB: db})
 	svcPagos.CobrarCon(&almacen.Pagos{DB: db})
 
-	router := httpapi.NewRouter(db, cfg, tareaRepositoryWithSqlc, svcPagos)
+	// Hito 3 · IA: el proveedor sale de PROVEEDOR_IA; el negocio no lo sabe.
+	// main.go es el único lugar que conoce a la vez el negocio y los adaptadores.
+	modelo, err := modelos.Elegir(os.Getenv)
+	if err != nil {
+		log.Fatal("configuración IA: ", err)
+	}
+	svcAsistente := &transporte.AsistenteHTTP{
+		Modelo: modelo,
+		Espera: cfg.TiempoIA,
+		Limite: cfg.LimiteIA,
+		// ColumnasDe devuelve las columnas del usuario autenticado para darle
+		// contexto al modelo. Al modelo solo llega la frase, no el nombre ni correo.
+		ColumnasDe: func(userID uint) func() ([]models.Columna, error) {
+			return func() ([]models.Columna, error) {
+				return tareaRepository.ListColumnasByUser(userID)
+			}
+		},
+	}
+
+	router := httpapi.NewRouter(db, cfg, tareaRepositoryWithSqlc, svcPagos, svcAsistente)
 
 	// Hito 3: escuchar cobro_resuelto en la cola.
 	go cola.Escuchar(

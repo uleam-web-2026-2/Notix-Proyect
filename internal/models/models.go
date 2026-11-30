@@ -52,15 +52,17 @@ type Columna struct {
 func (Columna) TableName() string { return "columnas" }
 
 type Tarea struct {
-	ID        uint      `gorm:"primaryKey"`
-	Titulo    string    `gorm:"not null"`
-	Contenido string
-	Estado    string    `gorm:"type:varchar(20);not null;default:'pendiente';check:chk_tarea_estado,estado IN ('pendiente','en_proceso','completado')"`
-	ColumnaID uint      `gorm:"not null;index"`
-	Columna   Columna   `gorm:"foreignKey:ColumnaID"`
-	CreadorID uint      `gorm:"not null;index"`
-	Creador   Usuario   `gorm:"foreignKey:CreadorID"`
-	Creado    time.Time `gorm:"autoCreateTime"`
+	ID          uint       `gorm:"primaryKey"`
+	Titulo      string     `gorm:"not null"`
+	Contenido   string
+	Estado      string     `gorm:"type:varchar(20);not null;default:'pendiente';check:chk_tarea_estado,estado IN ('pendiente','en_proceso','completado')"`
+	Prioridad   string     `gorm:"type:varchar(10);not null;default:'media';check:chk_tarea_prioridad,prioridad IN ('baja','media','alta')"`
+	FechaLimite *time.Time `gorm:"index"`
+	ColumnaID   uint       `gorm:"not null;index"`
+	Columna     Columna    `gorm:"foreignKey:ColumnaID"`
+	CreadorID   uint       `gorm:"not null;index"`
+	Creador     Usuario    `gorm:"foreignKey:CreadorID"`
+	Creado      time.Time  `gorm:"autoCreateTime"`
 }
 
 func (Tarea) TableName() string { return "tareas" }
