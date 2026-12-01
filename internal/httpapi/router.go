@@ -28,6 +28,9 @@ func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRep
 	tareaService := services.NewTareaService(tareaRepository, accessRepository)
 	authService := services.NewAuthService(accountRepository, cfg.JWTSecret, cfg.TokenExpiry)
 	avisos := transporte.NuevosAvisos(authService, frontendOrigin)
+	// Hito 3 · MCP demo: si WS_ORIGEN_DEMO está definida, acepta ese origen
+	// adicional en el WebSocket (para la página local de demostración).
+	avisos.AgregarOrigen(cfg.WSOrigenDemo)
 	tareaService.AvisarCon(avisos)
 
 	// Hito 3: el servicio de pagos avisa por WebSocket al dueño del tablero.

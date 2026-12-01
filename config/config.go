@@ -20,8 +20,9 @@ type Config struct {
 	DBSSLMode   string
 	JWTSecret   []byte
 	TokenExpiry time.Duration
-	TiempoIA    time.Duration // hito 3 IA: cuánto se espera al modelo (menos que TiempoEspera)
-	LimiteIA    int           // hito 3 IA: llamadas a la IA por usuario y por hora
+	TiempoIA    time.Duration
+	LimiteIA    int
+	WSOrigenDemo string // origen extra para WebSocket en demo MCP (vacío = ninguno)
 }
 
 func Load() (Config, error) {
@@ -74,17 +75,18 @@ func Load() (Config, error) {
 	}
 
 	return Config{
-		Port:        port,
-		DBHost:      envOrDefault("DB_HOST", "localhost"),
-		DBPort:      envOrDefault("DB_PORT", "5434"),
-		DBUser:      envOrDefault("DB_USER", "notix"),
-		DBPassword:  dbPassword,
-		DBName:      envOrDefault("DB_NAME", "notix"),
-		DBSSLMode:   envOrDefault("DB_SSLMODE", "disable"),
-		JWTSecret:   []byte(secret),
-		TokenExpiry: tokenExpiry,
-		TiempoIA:    tiempoIA,
-		LimiteIA:    limiteIA,
+		Port:         port,
+		DBHost:       envOrDefault("DB_HOST", "localhost"),
+		DBPort:       envOrDefault("DB_PORT", "5434"),
+		DBUser:       envOrDefault("DB_USER", "notix"),
+		DBPassword:   dbPassword,
+		DBName:       envOrDefault("DB_NAME", "notix"),
+		DBSSLMode:    envOrDefault("DB_SSLMODE", "disable"),
+		JWTSecret:    []byte(secret),
+		TokenExpiry:  tokenExpiry,
+		TiempoIA:     tiempoIA,
+		LimiteIA:     limiteIA,
+		WSOrigenDemo: os.Getenv("WS_ORIGEN_DEMO"),
 	}, nil
 }
 

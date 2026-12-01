@@ -21,6 +21,7 @@ type Autenticador interface {
 type Avisos struct {
 	autenticador  Autenticador
 	origen        string
+	origenes      []string // origen principal + extras (demo MCP)
 	mu            sync.Mutex
 	canales       map[string]map[*canalCliente]struct{}
 	canalesPorRol map[string]map[*canalCliente]struct{}
@@ -36,11 +37,19 @@ func NuevosAvisos(autenticador Autenticador, origen string) *Avisos {
 	return &Avisos{
 		autenticador:  autenticador,
 		origen:        origen,
+		origenes:      []string{origen},
 		canales:       make(map[string]map[*canalCliente]struct{}),
 		canalesPorRol: make(map[string]map[*canalCliente]struct{}),
 	}
 }
 
+// AgregarOrigen permite un origen adicional para el WebSocket.
+// Se usa en la demo MCP para aceptar la página local de demostración.
+func (a *Avisos) AgregarOrigen(extra string) {
+	if extra != "" && extra != a.origen {
+		a.origenes = append(a.origenes, extra)
+	}
+}
 func (a *Avisos) Enviar(quien string, aviso services.Aviso) {
 	a.enviar(a.clientesPorUsuario(quien), aviso)
 }
@@ -90,7 +99,7 @@ func (a *Avisos) Conectar(w http.ResponseWriter, r *http.Request) {
 	}
 
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		OriginPatterns: []string{a.origen},
+		OriginPatterns: a.origenes,
 	})
 	if err != nil {
 		return
