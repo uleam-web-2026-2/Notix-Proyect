@@ -64,3 +64,13 @@ func listaRespuesta(tareas []models.Tarea) []TareaResponse {
 type CambiarEstadoRequest struct {
 	Estado string `json:"estado"`
 }
+
+// ActualizarTareaRequest recoge los campos opcionales de PATCH /tareas/{id}.
+// Solo se actualizan los campos que llegan con valor no nulo.
+type ActualizarTareaRequest struct {
+	Titulo      *string    `json:"titulo"`
+	Contenido   *string    `json:"contenido"`
+	Prioridad   *string    `json:"prioridad"`
+	FechaLimite *time.Time `json:"fecha_limite"`
+	ColumnaID   *uint      `json:"columna_id"`
+}

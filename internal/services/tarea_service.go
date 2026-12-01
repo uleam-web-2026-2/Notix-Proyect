@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"notix/internal/models"
+	"notix/internal/services/negocio"
 )
 
 var (
@@ -175,15 +176,9 @@ func (s *TareaService) MoverParaQuien(q Quien, taskID uint, target string) (mode
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+// validTransition conserva su firma para que TestValidTransition siga intacto.
+// La lógica real vive en negocio.EsValida; agregar un estado nuevo no toca
+// este archivo.
 func validTransition(from, to string) bool {
-	switch from {
-	case models.EstadoPendiente:
-		return to == models.EstadoEnProceso
-	case models.EstadoEnProceso:
-		return to == models.EstadoPendiente || to == models.EstadoCompletado
-	case models.EstadoCompletado:
-		return to == models.EstadoEnProceso
-	default:
-		return false
-	}
+	return negocio.EsValida(from, to)
 }
