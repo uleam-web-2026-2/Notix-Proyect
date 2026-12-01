@@ -301,3 +301,162 @@ Si la persona no puede cambiar el estado desde la API HTTP, tampoco puede pedír
 al asistente: el token es el mismo, el servicio es el mismo, la regla es la misma.
 El servidor MCP es otra puerta al mismo negocio, no un camino alternativo con menos
 controles.
+
+---
+
+## Hito 3
+
+Esta sección responde las ocho preguntas del apartado 5.4 del enunciado con los
+títulos exactos que pide la rúbrica: «Qué elegimos», «Qué descartamos» y «Por qué»
+(en la pregunta 6, «Qué cambiamos» y «Por qué»). Cada respuesta se escribe en la
+rama donde se toma la decisión y crece con cada integración.
+
+### 1. Broker o tabla de pendientes para la cola
+
+#### Qué elegimos
+Una tabla de pendientes en PostgreSQL (`cola.mensajes`), en el mismo servidor de
+base de datos que ya usa la API.
+
+#### Qué descartamos
+Un broker externo (RabbitMQ, Redis, NATS).
+
+#### Por qué
+Notix ya usa PostgreSQL. Guardar la solicitud de pago y el mensaje en la cola dentro
+de la misma transacción elimina la inconsistencia sin añadir infraestructura: si
+la API cae después de crear la solicitud pero antes de publicar el mensaje, la
+transacción se revierte y no queda una solicitud pendiente sin mensaje. Con un broker
+externo habría que coordinar dos sistemas distintos y asumir el riesgo de que uno
+escriba y el otro no. El costo: la cola es síncrona con la base, lo que añade
+latencia de escritura en lugar de la del broker; para el volumen de Notix ese costo
+es irrelevante.
+
+---
+
+### 2. Cómo se evita cobrar dos veces
+
+#### Qué elegimos
+Una clave de idempotencia por pago: un identificador único generado por la API al
+crear la solicitud (`rand.Text()`), guardado en `solicitudes_pago.clave` (columna
+`UNIQUE`) y enviado en el mensaje `cobro_pedido`. El microservicio de pagos usa esa
+clave como `PRIMARY KEY` de la tabla `cobros` con `ON CONFLICT DO NOTHING`: si el
+mismo mensaje llega dos veces, la segunda inserción no ocurre y el servicio reconoce
+que ya se procesó.
+
+#### Qué descartamos
+Deduplicación por `tablero_id` o por número de tarjeta. Deduplicar por tablero
+impediría reintentar un pago rechazado. Deduplicar por tarjeta no funciona si el
+usuario cambia de tarjeta.
+
+#### Por qué
+La clave de idempotencia es el patrón estándar para colas de mensajes: cada mensaje
+tiene una identidad única que el consumidor puede usar para detectar duplicados sin
+conocer el contenido del negocio. La prueba `TestMismoPagoDosVecesSeCobraUnaVez`
+lo verifica en `pagos/internal/cobros/cobros_test.go`.
+
+---
+
+### 3. WebSocket frente a SSE y sondeo
+
+#### Qué elegimos
+WebSocket (`GET /ws?token=<token>`).
+
+#### Qué descartamos
+SSE (Server-Sent Events) y sondeo periódico.
+
+#### Por qué
+El sondeo genera peticiones aunque no haya cambios y detecta el cambio con un retraso
+igual al intervalo. SSE bastaría para el flujo actual (el servidor envía, el cliente
+solo recibe), pero WebSocket es compatible con la misma infraestructura y el taller
+lo requería. El costo de WebSocket frente a SSE es mantener conexiones bidireccionales
+abiertas y gestionar su ciclo de vida, concurrencia y búferes; para Notix ese costo
+es asumible y la implementación está encapsulada en `internal/transporte/avisos.go`.
+
+---
+
+### 4. Por qué los reportes van por GraphQL y el resto por REST
+
+#### Qué elegimos
+GraphQL en `/graphql` para los reportes de gestión; REST para todas las operaciones
+CRUD del negocio.
+
+#### Qué descartamos
+Todo por GraphQL, o todo por REST con rutas de reporte dedicadas.
+
+#### Por qué
+Los reportes son consultas ad hoc con múltiples dimensiones (por columna, por
+prioridad, por fecha) donde el cliente necesita elegir qué campos recibir. GraphQL
+encaja bien ahí: una sola ruta, el cliente declara la forma de los datos y el
+servidor protege contra consultas abusivas con un límite de profundidad. Las
+operaciones CRUD tienen contratos fijos y semántica HTTP clara (201, 204, 403, 422);
+meter esas reglas en GraphQL haría el código más complejo sin beneficio. Mantener
+REST para el CRUD y GraphQL solo para reportes da lo mejor de los dos sin mezclar
+responsabilidades. La rúbrica exige los dos transportes por separado (criterio 2.4).
+
+---
+
+### 5. La plataforma del cliente
+
+> *Pendiente de confirmar. Se registra cuando el equipo decida el framework del
+> frontend.*
+
+---
+
+### 6. Qué cambiaron por las pruebas con usuarios
+
+> *Pendiente. Se registra después de realizar las cinco pruebas con usuarios
+> (criterio 1.3) y aplicar los cambios.*
+
+#### Qué cambiamos
+*(pendiente)*
+
+#### Por qué
+*(pendiente)*
+
+---
+
+### 7. Los dos proveedores de IA y cómo se cambia de uno a otro
+
+#### Qué elegimos
+Dos adaptadores: **Google Gemini** (`PROVEEDOR_IA=gemini`) y **Groq**
+(`PROVEEDOR_IA=groq`). Ambos implementan la interfaz `asistente.Modelo` declarada
+en `internal/asistente`. El negocio (`Asistente.Interpretar`) no importa `net/http`
+ni `internal/modelos`: solo conoce la interfaz. Cambiar de proveedor es cambiar la
+variable de entorno. Para agregar un tercero basta con un archivo nuevo en
+`internal/modelos/` y un `case` en `Elegir`; `internal/asistente` no se toca.
+
+#### Qué descartamos
+- SDK oficial de Gemini para Go: añade una dependencia grande, acopla el código al
+  proveedor y dificulta sustituirlo. La API REST con un cliente HTTP estándar es
+  suficiente y más portable.
+- Llamada al modelo desde el handler o desde el cliente: el handler no tiene
+  interfaz, cambiar de proveedor obliga a tocar la capa de transporte. La llamada
+  desde el cliente expone la clave API al navegador.
+- Un único proveedor: el PDF exige dos y la variable `PROVEEDOR_IA` en Render.
+
+#### Por qué
+La interfaz `Modelo` aísla al negocio del proveedor. Los adaptadores son los únicos
+que saben cómo armar la petición HTTP a cada API. Las claves nunca están en el
+código: viven en variables de entorno (`GEMINI_API_KEY`, `GROQ_API_KEY`) y en Render.
+
+---
+
+### 8. Qué herramientas expone el servidor MCP y cuáles se dejaron fuera, y por qué
+
+#### Qué elegimos
+Cuatro herramientas sobre las tareas: `mis_tareas`, `ver_tarea`, `crear_tarea` y
+`mover_tarea`. Al menos una cambia algo (`crear_tarea` y `mover_tarea`).
+
+#### Qué descartamos
+- **`eliminar_tarea`:** la eliminación es irreversible. Un asistente puede
+  malinterpretar «quita eso» como un borrado permanente. El riesgo supera la
+  conveniencia; si el usuario quiere eliminar, lo hace directamente desde la API.
+- **`pagar_tablero`:** el pago requiere el número de tarjeta (16 dígitos). Ese dato
+  no debe fluir por un modelo de lenguaje; hacerlo violaría las buenas prácticas de
+  PCI-DSS. El usuario paga directamente con `POST /tableros/{id}/pago`.
+
+#### Por qué
+Las herramientas del MCP son otra puerta al mismo negocio: llaman a los servicios
+con el `Quien` del token del usuario, y el servicio aplica exactamente las mismas
+reglas de acceso que para HTTP. No se duplica lógica de permisos. Se exponen solo
+las operaciones que un asistente puede ejecutar sin riesgo de pérdida irreversible
+de datos ni de fuga de información sensible.

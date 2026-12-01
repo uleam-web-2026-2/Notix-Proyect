@@ -11,17 +11,18 @@ import (
 )
 
 type Config struct {
-	Port        string
-	DBHost      string
-	DBPort      string
-	DBUser      string
-	DBPassword  string
-	DBName      string
-	DBSSLMode   string
-	JWTSecret   []byte
-	TokenExpiry time.Duration
-	TiempoIA    time.Duration
-	LimiteIA    int
+	Port         string
+	DBHost       string
+	DBPort       string
+	DBUser       string
+	DBPassword   string
+	DBName       string
+	DBSSLMode    string
+	JWTSecret    []byte
+	TokenExpiry  time.Duration
+	TiempoIA     time.Duration
+	LimiteIA     int
+	CORSOrigen   string // origen permitido para CORS; nunca *
 	WSOrigenDemo string // origen extra para WebSocket en demo MCP (vacío = ninguno)
 }
 
@@ -86,6 +87,7 @@ func Load() (Config, error) {
 		TokenExpiry:  tokenExpiry,
 		TiempoIA:     tiempoIA,
 		LimiteIA:     limiteIA,
+		CORSOrigen:   envOrDefault("CORS_ORIGEN", "http://localhost:5173"),
 		WSOrigenDemo: os.Getenv("WS_ORIGEN_DEMO"),
 	}, nil
 }

@@ -1,10 +1,27 @@
 # Aviso de privacidad · Notix
 
+## Qué datos pedimos
+
 Notix recopila el nombre, correo electrónico y contraseña de cada cuenta
 para autenticar a los usuarios y permitirles acceder a sus tableros y tareas.
-Los datos de las tareas (título, contenido y estado) se almacenan para
-prestar el servicio y solo son accesibles por los integrantes del tablero al
-que pertenecen.
+No pedimos cédula ni ningún dato que el producto no necesite.
+
+## Para qué los usamos
+
+Los datos de la cuenta se usan para autenticar al usuario y mostrarle sus
+tableros, listas y tareas. Los datos de las tareas (título, contenido y
+estado) se almacenan para prestar el servicio.
+
+## Quién los ve
+
+Solo los integrantes del tablero al que pertenece una tarea pueden verla.
+Ningún dato personal se comparte con terceros con fines comerciales.
+
+## Analítica
+
+Notix usa Cloudflare Web Analytics para medir el tráfico del sitio. Esta
+herramienta no usa cookies y no recopila datos personales identificables.
+Los datos de analítica son agregados y no se vinculan a ningún usuario.
 
 ## Inteligencia artificial
 
@@ -23,6 +40,10 @@ servicios**, según sus propias políticas de privacidad:
 
 Si no deseas que tu texto sea procesado en esas condiciones, puedes llenar
 el formulario de creación de tareas directamente, sin usar el asistente.
+El asistente **no guarda** la frase ni la sugerencia.
 
-El asistente **no guarda** la frase ni la sugerencia: la persona revisa la
-tarea sugerida y decide si la confirma con el formulario habitual.
+## Contacto
+
+Si tienes preguntas sobre este aviso puedes escribirnos. Aceptar ser
+contactado para preguntas cortas sobre tu experiencia es **opcional** y se
+te pregunta durante el registro.

@@ -20,14 +20,14 @@ import (
 	"gorm.io/gorm"
 )
 
-const frontendOrigin = "http://localhost:5173"
+const frontendOrigenPorDefecto = "http://localhost:5173"
 
 func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRepository, svcPagos *tableros.Servicio, svcAsistente *transporte.AsistenteHTTP) http.Handler {
 	accessRepository := repository.NewAccessRepository(db)
 	accountRepository := repository.NewAccountRepository(db)
 	tareaService := services.NewTareaService(tareaRepository, accessRepository)
 	authService := services.NewAuthService(accountRepository, cfg.JWTSecret, cfg.TokenExpiry)
-	avisos := transporte.NuevosAvisos(authService, frontendOrigin)
+	avisos := transporte.NuevosAvisos(authService, cfg.CORSOrigen)
 	// Hito 3 · MCP demo: si WS_ORIGEN_DEMO está definida, acepta ese origen
 	// adicional en el WebSocket (para la página local de demostración).
 	avisos.AgregarOrigen(cfg.WSOrigenDemo)
@@ -82,5 +82,5 @@ func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRep
 	// puede hacer varias peticiones seguidas).
 	mux.Handle("/mcp", herramientas.Manejador(herramientas.Nuevo(tareaService), authService))
 
-	return middleware.LogRequests(log.Default(), withFrontendCORS(chimid.ClientIPFromRemoteAddr(mux)))
+	return middleware.LogRequests(log.Default(), withCORS(cfg.CORSOrigen, chimid.ClientIPFromRemoteAddr(mux)))
 }
