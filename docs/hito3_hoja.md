@@ -15,6 +15,13 @@ Pareja: (usuario de GitHub) · Producto: Notix
   abre la página de entrada de la aplicación web con el cupón ya cargado en el
   formulario de pago.
 
+### Servidor MCP
+
+- **Dirección:** `https://<api>.onrender.com/mcp`
+- **GET /salud:** es el mismo de la API (`https://<api>.onrender.com/salud` responde `ok`).
+- **Autenticación:** `Authorization: Bearer <token>` o `?token=<token>` en la dirección.
+  El token se obtiene con `POST /login` (dura una hora).
+
 ### 2. El contrato de los mensajes de pagos
 
 - **La cola:** tabla de pendientes `cola.mensajes`.
@@ -102,3 +109,25 @@ Respuesta 200:
 ### 7.5 El límite
 
 **10 llamadas por usuario por hora.** Pasado ese límite la API responde 429.
+
+---
+
+## Parte 7 · Herramientas MCP
+
+### 7.1 Las herramientas expuestas
+
+| Herramienta | Qué hace | Cambia algo | Argumento de ejemplo | Rol que no puede usarla |
+| --- | --- | --- | --- | --- |
+| `mis_tareas` | Lista las tareas del tablero que la persona puede ver. Filtro opcional por estado. | No | `{"tablero_id": 1}` | — (cualquier miembro del tablero) |
+| `ver_tarea` | Muestra una tarea por su número, si la persona tiene acceso al tablero. | No | `{"id": 5}` | Alguien sin acceso al tablero (403) |
+| `crear_tarea` | Crea una tarea pendiente en la columna indicada, a nombre de quien la pide. | Sí | `{"columna_id": 1, "titulo": "Revisar PR", "prioridad": "alta"}` | — (cualquier miembro del tablero) |
+| `mover_tarea` | Cambia el estado de una tarea (iniciar, pausar, completar o reabrir). | Sí | `{"id": 3, "estado": "en_proceso"}` | **colaborador** (403); solo propietario del tablero |
+
+### 7.2 Estados válidos para mover_tarea
+
+`pendiente → en_proceso`, `en_proceso → pendiente`, `en_proceso → completado`, `completado → en_proceso`.
+De `pendiente` no se pasa directamente a `completado` (422).
+
+### 7.3 Herramientas dejadas fuera
+
+Ver `docs/decisiones.md`, pregunta 8.

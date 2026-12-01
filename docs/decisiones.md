@@ -260,3 +260,44 @@ La interfaz Modelo aísla al negocio del proveedor. Los adaptadores son los
 únicos que saben cómo armar la petición HTTP a cada API (cabecera distinta,
 formato de respuesta distinto). Las claves nunca están en el código: viven en
 variables de entorno (GEMINI_API_KEY, GROQ_API_KEY) y en Render.
+
+## Hito 3 · Guía 3 · MCP
+
+### D1 · Herramientas que expone el servidor MCP
+
+El servidor MCP expone cuatro herramientas sobre las tareas:
+
+| Herramienta | Qué hace |
+| --- | --- |
+| `mis_tareas` | Lista las tareas del tablero que la persona puede ver (es miembro). Filtro opcional por `tablero_id` y `estado`. |
+| `ver_tarea` | Muestra una tarea por su ID. Devuelve 403 si el usuario no tiene acceso al tablero. |
+| `crear_tarea` | Crea una tarea pendiente en la columna indicada, a nombre de quien la pide. |
+| `mover_tarea` | Cambia el estado de una tarea. 403 si es colaborador; 422 si la transición no está permitida. Solo el propietario del tablero puede usarla. |
+
+### D2 · Herramientas que se dejaron fuera, y por qué
+
+**`eliminar_tarea`:** La eliminación no se deshace. Un asistente puede malinterpretar
+la intención del usuario (por ejemplo, confundir "quita eso" con una orden de borrado
+permanente). El riesgo de pérdida irreversible de datos supera la conveniencia de
+tenerla disponible por MCP. Si el usuario necesita eliminar, lo hace directamente
+desde la API con su propio cliente HTTP, donde la intención es explícita.
+
+**`pagar_tablero`:** El pago requiere el número de tarjeta de crédito (16 dígitos).
+Ese dato es sensible y no debe fluir por un modelo de lenguaje. Transmitir el número
+de tarjeta a través de un asistente de IA viola las buenas prácticas de manejo de
+datos de pago (PCI-DSS). Si el usuario quiere pagar un tablero, lo hace directamente
+con `POST /tableros/{id}/pago`.
+
+### D3 · Qué impide que la IA haga algo que el usuario no puede (pregunta 8 de la defensa)
+
+La herramienta no tiene ningún `if` de permisos. Solo construye un `services.Quien`
+con el `UserID` y el `Subject` del token que verificó el guardia del SDK
+(`auth.RequireBearerToken`). Ese `Quien` se pasa al servicio (`MoverParaQuien`,
+`CrearPorQuien`, etc.), que llama exactamente a la misma lógica que usa el handler
+HTTP: `ChangeState` consulta `RoleForBoard` y devuelve `ErrForbidden` si el usuario
+no es propietario del tablero.
+
+Si la persona no puede cambiar el estado desde la API HTTP, tampoco puede pedírselo
+al asistente: el token es el mismo, el servicio es el mismo, la regla es la misma.
+El servidor MCP es otra puerta al mismo negocio, no un camino alternativo con menos
+controles.
