@@ -14,6 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"notix/internal/models"
+	"notix/internal/repository"
 	"notix/internal/services"
 )
 
@@ -150,6 +151,8 @@ func registrar(herramienta string, q services.Quien, err error) error {
 		return nil
 	case errors.Is(err, services.ErrForbidden):
 		return errors.New("403: " + err.Error())
+	case errors.Is(err, repository.ErrNotFound):
+		return errors.New("404: tarea no encontrada")
 	case errors.Is(err, services.ErrInvalidTransition):
 		return errors.New("422: " + err.Error())
 	case errors.Is(err, services.ErrInvalidInput):
