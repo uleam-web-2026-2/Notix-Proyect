@@ -143,6 +143,38 @@ func (s *TareaService) ChangeState(userID, taskID uint, target string) (models.T
 	return s.tasks.FindByID(task.ID)
 }
 
+// ── Hito 3: métodos que reciben Quien ────────────────────────────────────────
+// Estos cuatro métodos son la misma lógica que los de arriba, pero reciben
+// Quien en lugar de userID uint. Los usa el servidor MCP (otra puerta al mismo
+// negocio). Los manejadores HTTP siguen usando los métodos anteriores.
+
+// ListarParaQuien lista las tareas de un tablero para la persona dada.
+// La regla de acceso (IsUserOnBoard) la aplica ListByBoard de siempre.
+func (s *TareaService) ListarParaQuien(q Quien, boardID uint) ([]models.Tarea, error) {
+	return s.ListByBoard(q.ID, boardID)
+}
+
+// VerParaQuien devuelve una tarea si la persona tiene acceso al tablero.
+// ErrForbidden (403) si no pertenece al tablero.
+func (s *TareaService) VerParaQuien(q Quien, taskID uint) (models.Tarea, error) {
+	return s.Find(q.ID, taskID)
+}
+
+// CrearPorQuien crea una tarea a nombre de la persona que la pide.
+// El servicio ignora cualquier creador_id que venga en el pedido y usa q.ID.
+func (s *TareaService) CrearPorQuien(q Quien, columnID uint, title, content, prioridad string, fechaLimite *time.Time) (models.Tarea, error) {
+	return s.Create(q.ID, columnID, title, content, prioridad, fechaLimite)
+}
+
+// MoverParaQuien cambia el estado de una tarea.
+// ErrForbidden (403) si la persona no es propietaria del tablero.
+// ErrInvalidTransition (422) si la transición no está permitida.
+func (s *TareaService) MoverParaQuien(q Quien, taskID uint, target string) (models.Tarea, error) {
+	return s.ChangeState(q.ID, taskID, target)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
 func validTransition(from, to string) bool {
 	switch from {
 	case models.EstadoPendiente:

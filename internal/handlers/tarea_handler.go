@@ -9,6 +9,14 @@ import (
 	"notix/internal/services"
 )
 
+// quienDe traduce el Principal del contexto HTTP al Quien del negocio.
+// Es el equivalente de la función quien(r) de la guía MCP: el asistente
+// y el handler HTTP construyen el mismo Quien con el mismo token.
+func quienDe(r *http.Request) services.Quien {
+	p, _ := middleware.PrincipalFrom(r.Context())
+	return services.Quien{ID: p.UserID, Nombre: p.Role}
+}
+
 type TareaHandler struct {
 	tasks *services.TareaService
 }
@@ -27,7 +35,7 @@ func (h *TareaHandler) ListByBoard(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, errorBody{Error: errorDetail{Code: "unauthorized", Message: "Se requiere iniciar sesión."}})
 		return
 	}
-	tasks, err := h.tasks.ListByBoard(principal.UserID, boardID)
+	tasks, err := h.tasks.ListarParaQuien(services.Quien{ID: principal.UserID, Nombre: principal.Role}, boardID)
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -45,7 +53,7 @@ func (h *TareaHandler) Get(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, errorBody{Error: errorDetail{Code: "unauthorized", Message: "Se requiere iniciar sesión."}})
 		return
 	}
-	task, err := h.tasks.Find(principal.UserID, taskID)
+	task, err := h.tasks.VerParaQuien(services.Quien{ID: principal.UserID, Nombre: principal.Role}, taskID)
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -64,7 +72,10 @@ func (h *TareaHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entity := input.aEntidad()
-	task, err := h.tasks.Create(principal.UserID, entity.ColumnaID, entity.Titulo, entity.Contenido, entity.Prioridad, entity.FechaLimite)
+	task, err := h.tasks.CrearPorQuien(
+		services.Quien{ID: principal.UserID, Nombre: principal.Role},
+		entity.ColumnaID, entity.Titulo, entity.Contenido, entity.Prioridad, entity.FechaLimite,
+	)
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -86,7 +97,10 @@ func (h *TareaHandler) ChangeState(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, errorBody{Error: errorDetail{Code: "unauthorized", Message: "Se requiere iniciar sesión."}})
 		return
 	}
-	task, err := h.tasks.ChangeState(principal.UserID, taskID, strings.TrimSpace(input.Estado))
+	task, err := h.tasks.MoverParaQuien(
+		services.Quien{ID: principal.UserID, Nombre: principal.Role},
+		taskID, strings.TrimSpace(input.Estado),
+	)
 	if err != nil {
 		writeServiceError(w, err)
 		return
