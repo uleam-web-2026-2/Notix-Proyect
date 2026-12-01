@@ -17,8 +17,8 @@ Pareja: (usuario de GitHub) · Producto: Notix
 
 ### Servidor MCP
 
-- **Dirección:** `https://<api>.onrender.com/mcp`
-- **GET /salud:** es el mismo de la API (`https://<api>.onrender.com/salud` responde `ok`).
+- **Dirección:** `https://notix-proyect.onrender.com/mcp`
+- **GET /salud:** es el mismo de la API (`https://notix-proyect.onrender.com/salud` responde `ok`).
 - **Autenticación:** `Authorization: Bearer <token>` o `?token=<token>` en la dirección.
   El token se obtiene con `POST /login` (dura una hora).
 
