@@ -10,6 +10,7 @@ import (
 
 	"notix/config"
 	"notix/internal/handlers"
+	"notix/internal/herramientas"
 	"notix/internal/middleware"
 	"notix/internal/repository"
 	"notix/internal/services"
@@ -70,6 +71,13 @@ func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRep
 	if svcAsistente != nil {
 		transporte.RegistrarRutasAsistente(mux, authService, svcAsistente)
 	}
+
+	// Hito 3 · MCP: otra puerta al mismo servicio, con el mismo token.
+	// Va en el mismo programa que la API: así lo que hace la IA dispara
+	// el mismo aviso por WebSocket. Va fuera de RequireAuth (el guardia
+	// del SDK lo reemplaza) y fuera del límite de login (el asistente
+	// puede hacer varias peticiones seguidas).
+	mux.Handle("/mcp", herramientas.Manejador(herramientas.Nuevo(tareaService), authService))
 
 	return middleware.LogRequests(log.Default(), withFrontendCORS(chimid.ClientIPFromRemoteAddr(mux)))
 }
