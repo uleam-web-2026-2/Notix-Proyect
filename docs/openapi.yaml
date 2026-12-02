@@ -497,6 +497,24 @@ paths:
         schema:
           type: integer
           minimum: 1
+    get:
+      operationId: listarColumnas
+      tags: [Columnas]
+      summary: Listar columnas de un tablero
+      description: Dueño o colaborador activo. Devuelve las columnas ordenadas por orden.
+      responses:
+        "200":
+          description: Columnas del tablero.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Columna"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
       operationId: crearColumna
       tags: [Columnas]
