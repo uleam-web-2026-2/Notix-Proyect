@@ -13,6 +13,7 @@ type Servicio struct {
 	repo   RepositorioTableros
 	pagos  RepositorioPagos
 	avisos Avisador
+	embudo RepositorioEmbudo
 }
 
 // NuevoServicio crea el servicio con el repositorio de tableros.
@@ -22,6 +23,10 @@ func NuevoServicio(repo RepositorioTableros) *Servicio {
 
 // CobrarCon conecta el repositorio de pagos, igual que AvisarCon los avisos.
 func (s *Servicio) CobrarCon(p RepositorioPagos) { s.pagos = p }
+
+// EmbudoCon conecta el repositorio del embudo: cuando un pago aprobado
+// aplicó el cupón, se anota operacion_en para el dueño del tablero.
+func (s *Servicio) EmbudoCon(e RepositorioEmbudo) { s.embudo = e }
 
 // AvisarCon conecta el avisador de WebSocket.
 func (s *Servicio) AvisarCon(a Avisador) { s.avisos = a }
@@ -103,6 +108,16 @@ func (s *Servicio) ResolverPago(r CobroResuelto) error {
 	if sol.Estado == PagoAprobado && t.Plan != PlanPro && PuedePasar(t.Plan, PlanPro) {
 		t.Plan = PlanPro
 		if err := s.repo.Guardar(&t); err != nil {
+			return err
+		}
+	}
+	// Hito 3 · embudo: la operación completa cuando el pago se aprobó y el
+	// cupón se aplicó (se cobró menos que el monto de la solicitud). Solo el
+	// dueño puede pagar, así que la marca es para él. Si no tiene fila
+	// (cuentas seed), el UPDATE no toca nada y no es error. Idempotente:
+	// el WHERE operacion_en IS NULL hace que un mensaje repetido no rellene.
+	if s.embudo != nil && sol.Estado == PagoAprobado && sol.MontoCobrado < sol.Monto {
+		if err := s.embudo.MarcarOperacion(t.CreadorID); err != nil {
 			return err
 		}
 	}

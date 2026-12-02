@@ -43,6 +43,7 @@ services:
       TOKEN_TTL: ${TOKEN_TTL:-8h}
       # COLA_URL_API: la API lee cobro_resuelto con su propia conexión (DB_*), no usa una URL aparte.
       # El campo COLA_URL del api no es necesario; cola.Escuchar recibe el *sql.DB de GORM.
+      LIMITE_REGISTRO_POR_MINUTO: ${LIMITE_REGISTRO_POR_MINUTO:-5}
     ports:
       - "${PORT:-8080}:${PORT:-8080}"
 

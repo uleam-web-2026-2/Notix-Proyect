@@ -58,6 +58,9 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/LoginRequest"
+            example:
+              correo: nueva@notix.test
+              clave: clave-segura-2026
       responses:
         "200":
           description: Sesión iniciada.
@@ -67,6 +70,50 @@ paths:
                 $ref: "#/components/schemas/LoginResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /registro:
+    post:
+      operationId: registrarCuenta
+      tags: [Autenticación]
+      summary: Crear una cuenta nueva (no devuelve token)
+      description: |
+        Crea la cuenta y la fila del embudo (origen, llegada, registro).
+        No devuelve token: /login es el único lugar que emite sesión. El
+        usuario nuevo nace con el rol propietario, que le da control sobre
+        SUS tableros, no sobre los ajenos. La llegada la guarda el cliente
+        cuando ve ?ref= por primera vez; el servidor la valida (no futura,
+        no más de 30 días) y, si no sirve, usa el momento del registro.
+        Aceptar el contacto es opcional y no cambia nada más. El registro
+        enlaza el aviso de privacidad. Limitado a 5 por minuto por
+        dirección, como el login.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegistroRequest"
+            example:
+              nombre: Persona Registrada
+              correo: nueva@notix.test
+              clave: clave-segura-2026
+              ref: tiktok
+              llegada_en: "2026-12-01T18:00:00Z"
+              acepta_contacto: true
+      responses:
+        "201":
+          description: Cuenta creada; inicie sesión con POST /login.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistroResponse"
+        "409":
+          description: El correo ya tiene una cuenta; inicie sesión con POST /login.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
   /tableros/{tableroID}/tareas:
@@ -671,6 +718,52 @@ components:
         clave:
           type: string
           format: password
+    RegistroRequest:
+      type: object
+      required: [nombre, correo, clave]
+      properties:
+        nombre:
+          type: string
+          maxLength: 150
+        correo:
+          type: string
+          format: email
+        clave:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 100
+        ref:
+          type: string
+          maxLength: 40
+          description: "Valor de ?ref= por el que llegó; solo a-z, 0-9, _ y -. Si no cumple, se guarda vacío."
+        llegada_en:
+          type: string
+          format: date-time
+          description: "Fecha en la que el cliente vio ?ref= por primera vez (RFC 3339). Opcional."
+        acepta_contacto:
+          type: boolean
+          description: "«¿Podemos escribirte para una pregunta corta sobre tu experiencia?». Opcional, false por defecto."
+    RegistroResponse:
+      type: object
+      required: [id, nombre, correo, rol, origen, acepta_contacto]
+      properties:
+        id:
+          type: integer
+        nombre:
+          type: string
+        correo:
+          type: string
+          format: email
+        rol:
+          type: string
+          enum: [propietario, colaborador]
+          description: El usuario nuevo nace propietario de sus tableros.
+        origen:
+          type: string
+          description: Ref ya limpio con el que quedó registrado.
+        acepta_contacto:
+          type: boolean
     LoginResponse:
       type: object
       required: [token, token_type, expires_at, usuario]

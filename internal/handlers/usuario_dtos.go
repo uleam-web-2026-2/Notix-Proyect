@@ -23,12 +23,3 @@ func nuevaRespuestaUsuario(u models.Usuario) UsuarioResponse {
 		Creado: u.Creado,
 	}
 }
-
-// RegistroRequest recoge los datos de POST /registro.
-type RegistroRequest struct {
-	Nombre          string `json:"nombre"`
-	Correo          string `json:"correo"`
-	Clave           string `json:"clave"`
-	Origen          string `json:"origen"`           // valor de ?ref=; vacío si no llegó por enlace
-	AceptaContacto  bool   `json:"acepta_contacto"`  // casilla opcional
-}

@@ -13,6 +13,7 @@ import (
 
 	"notix/config"
 	"notix/database"
+	"notix/db/migrations"
 	"notix/internal/almacen"
 	"notix/internal/cola"
 	"notix/internal/httpapi"
@@ -46,6 +47,19 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		// Hito 3: migraciones SQL con archivos, después de AutoMigrate y
+		// antes de los GRANT: GrantAPIPrivileges revoca todo y reotorga,
+		// así que las tablas nuevas ya deben existir para quedar en su
+		// lista. RunMigrations exige el usuario dueño (lo comprueba) y
+		// correr migrate otra vez no repite nada: la tabla «migraciones»
+		// guarda lo ya aplicado.
+		sqlDB, err := db.DB()
+		if err != nil {
+			return err
+		}
+		if err := migrations.Run(context.Background(), sqlDB, os.Getenv("API_DB_USER")); err != nil {
+			return err
+		}
 		if apiUser := os.Getenv("API_DB_USER"); apiUser != "" {
 			if err := database.GrantAPIPrivileges(db, apiUser); err != nil {
 				return err
@@ -75,6 +89,8 @@ func run() error {
 	// Hito 3: servicio de pagos de tableros.
 	svcPagos := tableros.NuevoServicio(&almacen.Tableros{DB: db})
 	svcPagos.CobrarCon(&almacen.Pagos{DB: db})
+	// Hito 3 · embudo: al aprobarse un pago con cupón se anota operacion_en.
+	svcPagos.EmbudoCon(&almacen.Embudo{DB: db})
 
 	// Hito 3 · IA: el proveedor sale de PROVEEDOR_IA; el negocio no lo sabe.
 	// main.go es el único lugar que conoce a la vez el negocio y los adaptadores.

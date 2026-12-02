@@ -32,6 +32,14 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # Hito 3: las migraciones SQL otorgan permisos al rol de la API;
+      # en CI ese rol existe con el nombre por defecto, sin permisos reales.
+      - name: crear rol de la API para las pruebas
+        run: |
+          sudo apt-get install -y postgresql-client
+          psql -h localhost -U postgres -d notix -c "CREATE ROLE notix_api"
+        env:
+          PGPASSWORD: postgres
       - run: go test ./... -v
       # Criterio 3.4: govulncheck sin vulnerabilidades alcanzables.
       - name: govulncheck

@@ -11,19 +11,23 @@ import (
 )
 
 type Config struct {
-	Port         string
-	DBHost       string
-	DBPort       string
-	DBUser       string
-	DBPassword   string
-	DBName       string
-	DBSSLMode    string
-	JWTSecret    []byte
-	TokenExpiry  time.Duration
-	TiempoIA     time.Duration
-	LimiteIA     int
-	CORSOrigen   string // origen permitido para CORS; nunca *
-	WSOrigenDemo string // origen extra para WebSocket en demo MCP (vacío = ninguno)
+	Port        string
+	DBHost      string
+	DBPort      string
+	DBUser      string
+	DBPassword  string
+	DBName      string
+	DBSSLMode   string
+	JWTSecret   []byte
+	TokenExpiry time.Duration
+	TiempoIA    time.Duration
+	LimiteIA    int
+	// Hito 3: límite de registros por minuto y por IP (compartir IP es común
+	// en redes de universidad o de operador móvil; se puede subir el día de
+	// la demostración sin tocar código).
+	RegistroLimite int
+	CORSOrigen     string // origen permitido para CORS; nunca *
+	WSOrigenDemo   string // origen extra para WebSocket en demo MCP (vacío = ninguno)
 }
 
 func Load() (Config, error) {
@@ -75,20 +79,30 @@ func Load() (Config, error) {
 		}
 	}
 
+	// Hito 3: límite de registros por minuto y por IP. Cinco por defecto;
+	// se puede subir para la demostración (redes compartidas).
+	limiteRegistro := 5
+	if v := os.Getenv("LIMITE_REGISTRO_POR_MINUTO"); v != "" {
+		if limiteRegistro, err = strconv.Atoi(v); err != nil || limiteRegistro < 1 || limiteRegistro > 1000 {
+			return Config{}, fmt.Errorf("LIMITE_REGISTRO_POR_MINUTO debe ser un entero de 1 a 1000, llegó %q", v)
+		}
+	}
+
 	return Config{
-		Port:         port,
-		DBHost:       envOrDefault("DB_HOST", "localhost"),
-		DBPort:       envOrDefault("DB_PORT", "5434"),
-		DBUser:       envOrDefault("DB_USER", "notix"),
-		DBPassword:   dbPassword,
-		DBName:       envOrDefault("DB_NAME", "notix"),
-		DBSSLMode:    envOrDefault("DB_SSLMODE", "disable"),
-		JWTSecret:    []byte(secret),
-		TokenExpiry:  tokenExpiry,
-		TiempoIA:     tiempoIA,
-		LimiteIA:     limiteIA,
-		CORSOrigen:   envOrDefault("CORS_ORIGEN", "http://localhost:5173"),
-		WSOrigenDemo: os.Getenv("WS_ORIGEN_DEMO"),
+		Port:           port,
+		DBHost:         envOrDefault("DB_HOST", "localhost"),
+		DBPort:         envOrDefault("DB_PORT", "5434"),
+		DBUser:         envOrDefault("DB_USER", "notix"),
+		DBPassword:     dbPassword,
+		DBName:         envOrDefault("DB_NAME", "notix"),
+		DBSSLMode:      envOrDefault("DB_SSLMODE", "disable"),
+		JWTSecret:      []byte(secret),
+		TokenExpiry:    tokenExpiry,
+		TiempoIA:       tiempoIA,
+		LimiteIA:       limiteIA,
+		RegistroLimite: limiteRegistro,
+		CORSOrigen:     envOrDefault("CORS_ORIGEN", "http://localhost:5173"),
+		WSOrigenDemo:   os.Getenv("WS_ORIGEN_DEMO"),
 	}, nil
 }
 

@@ -107,6 +107,9 @@ func GrantAPIPrivileges(db *gorm.DB, apiUser string) error {
 		`REVOKE CREATE ON SCHEMA public FROM ` + role,
 		`GRANT USAGE ON SCHEMA public TO ` + role,
 		`GRANT SELECT ON TABLE cuentas, usuarios, tableros, tableros_compartidos, columnas, tareas TO ` + role,
+		// Hito 3: el registro (POST /registro) crea usuarios y cuentas.
+		`GRANT INSERT ON TABLE cuentas, usuarios TO ` + role,
+		`GRANT USAGE, SELECT ON SEQUENCE cuentas_id_seq, usuarios_id_seq TO ` + role,
 		`GRANT INSERT, UPDATE ON TABLE tareas TO ` + role,
 		`GRANT USAGE, SELECT ON SEQUENCE tareas_id_seq TO ` + role,
 		// Hito 3: solicitudes de pago y cola.
@@ -117,6 +120,9 @@ func GrantAPIPrivileges(db *gorm.DB, apiUser string) error {
 		`GRANT USAGE, SELECT ON SEQUENCE cola.mensajes_id_seq TO ` + role,
 		// Hito 3: actualizar el plan del tablero cuando el pago se aprueba.
 		`GRANT UPDATE (plan) ON TABLE tableros TO ` + role,
+		// Hito 3: el embudo (POST /registro y el pago con cupón).
+		`GRANT SELECT, INSERT, UPDATE ON TABLE eventos_embudo TO ` + role,
+		`GRANT USAGE ON SEQUENCE eventos_embudo_id_seq TO ` + role,
 	}
 	for _, statement := range statements {
 		if err := db.Exec(statement).Error; err != nil {

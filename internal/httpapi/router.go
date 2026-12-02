@@ -25,8 +25,10 @@ const frontendOrigenPorDefecto = "http://localhost:5173"
 func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRepository, svcPagos *tableros.Servicio, svcAsistente *transporte.AsistenteHTTP) http.Handler {
 	accessRepository := repository.NewAccessRepository(db)
 	accountRepository := repository.NewAccountRepository(db)
+	registroRepository := repository.NewRegistroRepository(db)
 	tareaService := services.NewTareaService(tareaRepository, accessRepository)
 	authService := services.NewAuthService(accountRepository, cfg.JWTSecret, cfg.TokenExpiry)
+	registroService := services.NewRegistroService(registroRepository)
 	avisos := transporte.NuevosAvisos(authService, cfg.CORSOrigen)
 	// Hito 3 · MCP demo: si WS_ORIGEN_DEMO está definida, acepta ese origen
 	// adicional en el WebSocket (para la página local de demostración).
@@ -40,6 +42,7 @@ func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRep
 
 	tareaHandler := handlers.NewTareaHandler(tareaService)
 	authHandler := handlers.NewAuthHandler(authService)
+	registroHandler := handlers.NewRegistroHandler(registroService)
 
 	mux := http.NewServeMux()
 
@@ -58,6 +61,14 @@ func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRep
 		return httprate.CanonicalizeIP(chimid.GetClientIP(r.Context())), nil
 	})(http.HandlerFunc(authHandler.Login))
 	mux.Handle("POST /login", login)
+
+	// Hito 3: registro público, con limitación de tasa configurable
+	// (LIMITE_REGISTRO_POR_MINUTO, 5 por defecto): hay redes que comparten
+	// IP. No devuelve token: /login es el único lugar que emite sesión.
+	registro := httprate.LimitBy(cfg.RegistroLimite, time.Minute, func(r *http.Request) (string, error) {
+		return httprate.CanonicalizeIP(chimid.GetClientIP(r.Context())), nil
+	})(http.HandlerFunc(registroHandler.Registrar))
+	mux.Handle("POST /registro", registro)
 	mux.HandleFunc("GET /ws", avisos.Conectar)
 
 	mux.Handle("GET /tableros/{tableroID}/tareas", middleware.RequireAuth(authService, http.HandlerFunc(tareaHandler.ListByBoard)))

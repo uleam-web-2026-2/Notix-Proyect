@@ -97,6 +97,13 @@ type RepositorioTableros interface {
 	Guardar(t *Tablero) error
 }
 
+// RepositorioEmbudo anota en la tabla del embudo que el usuario completó la
+// operación. La escritura es idempotente: solo llena operacion_en si estaba
+// vacía, así un mensaje repetido no la rellena otra vez.
+type RepositorioEmbudo interface {
+	MarcarOperacion(usuarioID uint) error
+}
+
 // Tablero es la vista mínima que el servicio de pagos necesita.
 // Solo los campos que usa la lógica de pago, sin dependencia de GORM.
 type Tablero struct {

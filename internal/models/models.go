@@ -52,8 +52,8 @@ type Columna struct {
 func (Columna) TableName() string { return "columnas" }
 
 type Tarea struct {
-	ID          uint       `gorm:"primaryKey"`
-	Titulo      string     `gorm:"not null"`
+	ID          uint   `gorm:"primaryKey"`
+	Titulo      string `gorm:"not null"`
 	Contenido   string
 	Estado      string     `gorm:"type:varchar(20);not null;default:'pendiente';check:chk_tarea_estado,estado IN ('pendiente','en_proceso','completado')"`
 	Prioridad   string     `gorm:"type:varchar(10);not null;default:'media';check:chk_tarea_prioridad,prioridad IN ('baja','media','alta')"`
@@ -99,6 +99,9 @@ type Cuenta struct {
 	Correo    string  `gorm:"uniqueIndex;not null" json:"correo"`
 	ClaveHash string  `gorm:"not null" json:"-"`
 	Rol       string  `gorm:"type:varchar(20);not null;check:chk_cuenta_rol,rol IN ('propietario','colaborador')" json:"rol"`
+	// Hito 3: origen de la llegada (?ref=) y consentimiento de contacto.
+	Origen         string `gorm:"type:varchar(40);not null;default:''" json:"origen"`
+	AceptaContacto bool   `gorm:"not null;default:false" json:"acepta_contacto"`
 }
 
 func (Cuenta) TableName() string { return "cuentas" }
