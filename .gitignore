@@ -12,3 +12,6 @@
 S11_Hito3_Servidor_Enunciado_y_rubrica.pdf
 /.kiro/
 CONTEXTO_NOTIX*
+cliente/node_modules/
+cliente/tsconfig.tsbuildinfo
+cliente/tsconfig.*.tsbuildinfo

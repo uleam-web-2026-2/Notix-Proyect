@@ -13,6 +13,8 @@ const nombreColumnaMax = 100
 type ColumnaRepository interface {
 	// Buscar busca una columna con su tablero.
 	Buscar(id uint) (models.Columna, error)
+	// ListarPorTablero devuelve las columnas de un tablero, ordenadas.
+	ListarPorTablero(tableroID uint) ([]models.Columna, error)
 	// SiguienteOrden devuelve el orden que sigue en el tablero.
 	SiguienteOrden(tableroID uint) (int, error)
 	// Crear guarda la columna nueva.
@@ -31,6 +33,18 @@ type ColumnaService struct {
 
 func NewColumnaService(columnas ColumnaRepository, access BoardAccessRepository) *ColumnaService {
 	return &ColumnaService{columnas: columnas, access: access}
+}
+
+// Listar: dueño o colaborador activo del tablero.
+func (s *ColumnaService) Listar(userID, tableroID uint) ([]models.Columna, error) {
+	permitido, err := s.access.IsUserOnBoard(userID, tableroID)
+	if err != nil {
+		return nil, err
+	}
+	if !permitido {
+		return nil, ErrForbidden
+	}
+	return s.columnas.ListarPorTablero(tableroID)
 }
 
 // Ver: dueño o colaborador activo del tablero de la columna.

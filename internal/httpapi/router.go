@@ -108,6 +108,7 @@ func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRep
 	mux.Handle("GET /tableros/{id}", middleware.RequireAuth(authService, http.HandlerFunc(tableroHandler.Ver)))
 	mux.Handle("PATCH /tableros/{id}", middleware.RequireAuth(authService, http.HandlerFunc(tableroHandler.Actualizar)))
 	mux.Handle("DELETE /tableros/{id}", middleware.RequireAuth(authService, http.HandlerFunc(tableroHandler.Eliminar)))
+	mux.Handle("GET /tableros/{id}/columnas", middleware.RequireAuth(authService, http.HandlerFunc(columnaHandler.Listar)))
 	mux.Handle("POST /tableros/{id}/columnas", middleware.RequireAuth(authService, http.HandlerFunc(columnaHandler.Crear)))
 	mux.Handle("PATCH /columnas/{id}", middleware.RequireAuth(authService, http.HandlerFunc(columnaHandler.Actualizar)))
 	mux.Handle("DELETE /columnas/{id}", middleware.RequireAuth(authService, http.HandlerFunc(columnaHandler.Eliminar)))

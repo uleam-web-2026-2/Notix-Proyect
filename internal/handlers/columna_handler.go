@@ -15,6 +15,28 @@ func NewColumnaHandler(columnas *services.ColumnaService) *ColumnaHandler {
 	return &ColumnaHandler{columnas: columnas}
 }
 
+// Listar atiende GET /tableros/{id}/columnas: dueño o colaborador activo.
+func (h *ColumnaHandler) Listar(w http.ResponseWriter, r *http.Request) {
+	principal, ok := principalO401(w, r)
+	if !ok {
+		return
+	}
+	tableroID, ok := parseID(w, r.PathValue("id"), "id")
+	if !ok {
+		return
+	}
+	cols, err := h.columnas.Listar(principal.UserID, tableroID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	out := make([]ColumnaResponse, 0, len(cols))
+	for _, c := range cols {
+		out = append(out, nuevaRespuestaColumna(c))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // Crear atiende POST /tableros/{id}/columnas: solo el dueño.
 func (h *ColumnaHandler) Crear(w http.ResponseWriter, r *http.Request) {
 	principal, ok := principalO401(w, r)

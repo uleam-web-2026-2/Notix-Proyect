@@ -18,6 +18,19 @@ func NewColumnaRepository(db *gorm.DB) *ColumnaRepository {
 	return &ColumnaRepository{db: db}
 }
 
+// ListarPorTablero devuelve las columnas de un tablero, ordenadas.
+func (r *ColumnaRepository) ListarPorTablero(tableroID uint) ([]models.Columna, error) {
+	var cols []models.Columna
+	err := r.db.Where("tablero_id = ?", tableroID).Order("orden ASC, id ASC").Find(&cols).Error
+	if err != nil {
+		return nil, fmt.Errorf("listar columnas del tablero %d: %w", tableroID, err)
+	}
+	if cols == nil {
+		cols = []models.Columna{}
+	}
+	return cols, nil
+}
+
 func (r *ColumnaRepository) Buscar(id uint) (models.Columna, error) {
 	var c models.Columna
 	err := r.db.First(&c, id).Error
