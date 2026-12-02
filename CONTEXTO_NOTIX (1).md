@@ -403,3 +403,26 @@ Cada criterio tiene un núcleo (★). Sin el núcleo, el criterio vale 0; con el
 4. Resto del cliente y pulido.
 5. Verificación final con `docker compose`, CI en verde, `gitleaks` y `docs/hito3/` completo.
 6. El domingo 6: el cambio anunciado, en `cambio-del-cliente`.
+
+---
+
+## 16. Cuentas seed y el cliente
+
+### Cuentas seed (correos sin contraseñas — las contraseñas las anota el dueño en la hoja)
+
+| Correo | Rol global |
+|--------|-----------|
+| propietaria@notix.test | propietario |
+| colaborador@notix.test | colaborador |
+| colaborador2@notix.test | colaborador |
+
+Estas cuentas las crea SeedDemoData cada vez que corre migrate (también en Render). El programa de revisión inicia sesión con ellas en las direcciones públicas: deben existir en la base publicada.
+
+### El cliente NO debe mostrar los correos @notix.test
+
+La palabra «test» está prohibida a la vista (criterio «Datos creíbles» del PDF). Los correos de las cuentas seed terminan en @notix.test. El cliente debe mostrar solo el **nombre** del usuario, nunca el correo de las cuentas seed en pantalla. En la hoja se pueden listar como usuarios de ejemplo.
+
+### Rol global y GraphQL
+
+El rol propietario lo recibe todo usuario que se registra por POST /registro. El único rol colaborador existente en la seed es colaborador@notix.test y colaborador2@notix.test. Los reportes de GraphQL solo los devuelven a cuentas con ol = 'propietario'; colaborador@notix.test recibirá el rechazo.
+

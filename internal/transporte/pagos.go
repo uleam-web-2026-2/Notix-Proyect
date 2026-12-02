@@ -103,6 +103,8 @@ func leerIDTablero(w http.ResponseWriter, r *http.Request) (uint, bool) {
 
 func responderErrorDePago(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, tableros.ErrInvalido):
+		escribirErrorPago(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, tableros.ErrNoEsSuyo):
 		escribirErrorPago(w, http.StatusForbidden, "este tablero no es suyo")
 	case errors.Is(err, tableros.ErrPagoEnCurso):
