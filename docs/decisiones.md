@@ -467,8 +467,36 @@ responsabilidades. La rúbrica exige los dos transportes por separado (criterio 
 
 ### 5. La plataforma del cliente
 
-> *Pendiente de confirmar. Se registra cuando el equipo decida el framework del
-> frontend.*
+#### Qué elegimos
+Una aplicación web con **React 18 + TypeScript + Vite**. Los tipos se escriben
+a mano desde `docs/openapi.yaml` con los nombres exactos del backend (sin
+traducir). Las dependencias de producción son mínimas y con versión fija:
+`react-router-dom` para el enrutamiento, `@tanstack/react-query` para las
+peticiones y la caché, y `@dnd-kit/core` + `@dnd-kit/sortable` para arrastrar
+y soltar tareas entre columnas. El build produce un sitio estático (`dist/`)
+que Render sirve como CDN, sin servidor de Node.
+
+#### Qué descartamos
+- **Next.js:** añade SSR y dependencias de servidor innecesarias para un sitio
+  estático. El criterio de publicación solo exige HTTPS y etiquetas Open Graph,
+  que el `index.html` estático cubre.
+- **Vue / Svelte / Angular:** el equipo conoce React; cambiar aumenta el riesgo
+  en el tiempo que queda.
+- **Tipos generados desde el contrato:** requieren un paso de CI extra que puede
+  fallar en Render y añade una dependencia de herramienta. Los tipos a mano son
+  más simples y se mantienen sincronizados con el contrato durante los cambios
+  de las pruebas con usuarios.
+- **`react-beautiful-dnd`:** ya no se mantiene. `@dnd-kit` es su sucesor y es
+  más ligero.
+
+#### Por qué
+React + TypeScript + Vite es la opción con menos fricción de despliegue: `npm ci`
+y `npm run build` producen `dist/` sin pasos adicionales. TypeScript captura los
+cambios de contrato en tiempo de compilación. La arquitectura de una sola capa de
+acceso a la API (`src/api/`) hace que el cambio sorpresa «A» (campo nuevo en la
+entidad principal) solo toque el tipo y el módulo de la API, sin tocar las
+pantallas. Los criterios de demostración (arrastrar y soltar, WebSocket, GraphQL)
+tienen soluciones directas en el ecosistema React.
 
 ---
 

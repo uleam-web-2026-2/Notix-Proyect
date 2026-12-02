@@ -1,0 +1,8 @@
+title = "Notix gitleaks configuration"
+
+[allowlist]
+description = "JWT tokens de desarrollo en entorno Bruno (hito 2, expirados) y archivos temporales"
+paths = [
+    '''docs/hito2_bruno/environments/Local\.bru''',
+    '''tmp/''',
+]
