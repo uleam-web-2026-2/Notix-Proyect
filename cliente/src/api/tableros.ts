@@ -24,6 +24,9 @@ export const eliminarTablero = (id: number) =>
 
 // ── Columnas ───────────────────────────────────────────────────────────────
 
+export const listarColumnas = (tableroId: number) =>
+  get<Columna[]>(`/tableros/${tableroId}/columnas`)
+
 export const crearColumna = (tableroId: number, datos: ColumnaCreate) =>
   post<Columna>(`/tableros/${tableroId}/columnas`, datos)
 

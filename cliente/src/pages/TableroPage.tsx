@@ -7,11 +7,15 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { getTablero, crearColumna, actualizarColumna, eliminarColumna } from '@/api/tableros'
+import { getTablero, listarColumnas, crearColumna, actualizarColumna, eliminarColumna } from '@/api/tableros'
 import { listarTareas, crearTarea, actualizarTarea, eliminarTarea, moverTarea, cambiarEstadoTarea } from '@/api/tareas'
 import { obtenerUsuario } from '@/store/auth'
 import { ApiError } from '@/api/client'
-import type { Tarea, EstadoTarea } from '@/types/api'
+import { useWebSocket } from '@/hooks/useWebSocket'
+import AsistentePanel from '@/pages/AsistentePanel'
+import ComentariosPanel from '@/pages/ComentariosPanel'
+import type { Tarea, EstadoTarea, AvisoWS } from '@/types/api'
+import type { SugerenciaIA } from '@/api/ia'
 
 type EstadoEtiqueta = { texto: string; color: string }
 
@@ -27,12 +31,13 @@ function etiquetaPrioridad(p: string) {
   return '🟢'
 }
 
-function TarjetaTarea({ tarea, esDueno, onEdit, onDelete, onEstado }: {
+function TarjetaTarea({ tarea, esDueno, onEdit, onDelete, onEstado, onComentarios }: {
   tarea: Tarea
   esDueno: boolean
   onEdit: (t: Tarea) => void
   onDelete: (t: Tarea) => void
   onEstado: (t: Tarea, estado: EstadoTarea) => void
+  onComentarios: (t: Tarea) => void
 }) {
   const usuario = obtenerUsuario()
   const puedeEditar = esDueno || tarea.creador_id === usuario?.id
@@ -56,6 +61,7 @@ function TarjetaTarea({ tarea, esDueno, onEdit, onDelete, onEstado }: {
         <span style={{ fontSize: '0.7rem', background: `${color}15`, color, padding: '0.125rem 0.4rem', borderRadius: '100px' }}>{texto}</span>
         {puedeEditar && (
           <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.25rem' }}>
+            <button onClick={() => onComentarios(tarea)} title="Comentarios" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.75rem', color: '#64748b' }}>💬</button>
             <button onClick={() => onEdit(tarea)} title="Editar" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.75rem', color: '#64748b' }}>✏️</button>
             {esDueno && tarea.estado !== 'en_proceso' && (
               <button onClick={() => onEstado(tarea, 'en_proceso')} title="Iniciar" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.75rem', color: '#2563eb' }}>▶</button>
@@ -78,29 +84,43 @@ export default function TableroPage() {
   const usuario = obtenerUsuario()
 
   const [errorPagina, setErrorPagina] = useState('')
+  const [avisoWS, setAvisoWS] = useState('')
   const [modalTarea, setModalTarea] = useState<null | { tipo: 'crear'; columnaId: number } | { tipo: 'editar'; tarea: Tarea }>(null)
   const [modalColumna, setModalColumna] = useState<null | 'crear' | { tipo: 'editar'; id: number; nombre: string } | { tipo: 'eliminar'; id: number }>(null)
   const [inputNombre, setInputNombre] = useState('')
   const [inputTitulo, setInputTitulo] = useState('')
   const [inputContenido, setInputContenido] = useState('')
   const [errorModal, setErrorModal] = useState('')
+  const [mostrarAsistente, setMostrarAsistente] = useState(false)
+  const [tareaComentarios, setTareaComentarios] = useState<number | null>(null)
+
+  // WebSocket: escucha avisos de estado y de pago para este tablero.
+  useWebSocket({
+    onAviso: (a: AvisoWS) => {
+      if (a.id === tableroId) {
+        qc.invalidateQueries({ queryKey: ['tareas', tableroId] })
+        qc.invalidateQueries({ queryKey: ['tablero', tableroId] })
+        if (a.tipo === 'pago_aprobado') setAvisoWS('✅ ¡Pago aprobado! El tablero ahora es Pro.')
+        else if (a.tipo === 'pago_rechazado') setAvisoWS('❌ El pago fue rechazado.')
+      } else if (a.tipo === 'estado_cambiado') {
+        // Puede ser una tarea de este tablero aunque el id sea de la tarea.
+        qc.invalidateQueries({ queryKey: ['tareas', tableroId] })
+      }
+    },
+  })
 
   const { data: tablero, isLoading: cargandoTablero } = useQuery({ queryKey: ['tablero', tableroId], queryFn: () => getTablero(tableroId) })
+  const { data: columnasData } = useQuery({ queryKey: ['columnas', tableroId], queryFn: () => listarColumnas(tableroId), enabled: !!tableroId })
   const { data: todasLasTareas, isLoading: cargandoTareas } = useQuery({ queryKey: ['tareas', tableroId], queryFn: () => listarTareas(tableroId) })
 
   const esDueno = tablero?.creador_id === usuario?.id
 
-  // Columnas inferidas desde las tareas (el backend no tiene GET /tableros/:id/columnas separado)
-  // Las columnas vienen del tablero seedeado; usamos el orden de las tareas
+  // Usa las columnas reales del backend; si aún no llegaron, infiere desde tareas.
   const columnas = (() => {
+    if (columnasData && columnasData.length > 0) return columnasData
     const mapa = new Map<number, { id: number; nombre: string; orden: number }>()
     todasLasTareas?.forEach(t => {
-      if (!mapa.has(t.columna_id)) {
-        // Nombre de columna no disponible solo con tareas: necesitamos el
-        // GET /tableros/:id/columnas que no existe en el contrato actual.
-        // Por ahora mostramos "Columna" como placeholder hasta que se agregue.
-        mapa.set(t.columna_id, { id: t.columna_id, nombre: `Columna ${t.columna_id}`, orden: t.columna_id })
-      }
+      if (!mapa.has(t.columna_id)) mapa.set(t.columna_id, { id: t.columna_id, nombre: `Columna ${t.columna_id}`, orden: t.columna_id })
     })
     return Array.from(mapa.values()).sort((a, b) => a.orden - b.orden)
   })()
@@ -153,19 +173,30 @@ export default function TableroPage() {
 
   const crearCol = useMutation({
     mutationFn: (nombre: string) => crearColumna(tableroId, { nombre }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['tareas', tableroId] }); setModalColumna(null) },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tareas', tableroId] })
+      qc.invalidateQueries({ queryKey: ['columnas', tableroId] })
+      setModalColumna(null)
+    },
     onError: (err) => setErrorModal(err instanceof ApiError ? err.message : 'Error al crear la columna.'),
   })
 
   const editarCol = useMutation({
     mutationFn: ({ id, nombre }: { id: number; nombre: string }) => actualizarColumna(id, { nombre }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['tareas', tableroId] }); setModalColumna(null) },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['columnas', tableroId] })
+      setModalColumna(null)
+    },
     onError: (err) => setErrorModal(err instanceof ApiError ? err.message : 'Error al actualizar la columna.'),
   })
 
   const eliminarCol = useMutation({
     mutationFn: (id: number) => eliminarColumna(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['tareas', tableroId] }); setModalColumna(null) },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tareas', tableroId] })
+      qc.invalidateQueries({ queryKey: ['columnas', tableroId] })
+      setModalColumna(null)
+    },
     onError: (err) => setErrorModal(err instanceof ApiError ? err.message : 'Error al eliminar la columna.'),
   })
 
@@ -192,6 +223,12 @@ export default function TableroPage() {
         <Link to="/tableros" style={{ color: 'rgba(255,255,255,0.7)', fontSize: '0.875rem' }}>← Tableros</Link>
         <span style={{ color: 'white', fontWeight: 600 }}>{tablero.titulo}</span>
         {esDueno && (
+          <Link to={`/tableros/${tableroId}/miembros`}
+            style={{ background: 'rgba(255,255,255,0.15)', color: 'white', borderRadius: '6px', padding: '0.375rem 0.75rem', fontSize: '0.875rem' }}>
+            Miembros
+          </Link>
+        )}
+        {esDueno && (
           <button onClick={() => { setInputNombre(''); setErrorModal(''); setModalColumna('crear') }}
             style={{ marginLeft: 'auto', background: 'rgba(255,255,255,0.15)', color: 'white', border: '1px solid rgba(255,255,255,0.3)', borderRadius: '6px', padding: '0.375rem 0.75rem', cursor: 'pointer', fontSize: '0.875rem' }}>
             + Columna
@@ -209,6 +246,13 @@ export default function TableroPage() {
         <div role="alert" style={{ background: '#fef2f2', color: '#b91c1c', padding: '0.75rem 1.5rem', fontSize: '0.875rem' }}>
           {errorPagina}
           <button onClick={() => setErrorPagina('')} style={{ marginLeft: '1rem', background: 'none', border: 'none', cursor: 'pointer', color: '#b91c1c' }}>✕</button>
+        </div>
+      )}
+
+      {avisoWS && (
+        <div role="status" style={{ background: avisoWS.startsWith('✅') ? '#f0fdf4' : '#fef2f2', color: avisoWS.startsWith('✅') ? '#15803d' : '#b91c1c', padding: '0.75rem 1.5rem', fontSize: '0.875rem' }}>
+          {avisoWS} <span style={{ fontSize: '0.75rem', color: '#94a3b8', marginLeft: '0.5rem' }}>(sin recargar)</span>
+          <button onClick={() => setAvisoWS('')} style={{ marginLeft: '1rem', background: 'none', border: 'none', cursor: 'pointer' }}>✕</button>
         </div>
       )}
 
@@ -240,6 +284,7 @@ export default function TableroPage() {
                       onEdit={(t) => { setInputTitulo(t.titulo); setInputContenido(t.contenido ?? ''); setErrorModal(''); setModalTarea({ tipo: 'editar', tarea: t }) }}
                       onDelete={(t) => eliminarT.mutate(t.id)}
                       onEstado={(t, e) => cambiarEstado.mutate({ id: t.id, estado: e })}
+                      onComentarios={(t) => setTareaComentarios(t.id)}
                     />
                   ))}
                 </SortableContext>
@@ -258,7 +303,22 @@ export default function TableroPage() {
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }}>
           <div style={{ background: 'white', borderRadius: '12px', padding: '1.5rem', width: '100%', maxWidth: '400px' }}>
             <h2 style={{ fontWeight: 700, marginBottom: '1rem' }}>{modalTarea.tipo === 'crear' ? 'Nueva tarea' : 'Editar tarea'}</h2>
+            {modalTarea.tipo === 'crear' && !mostrarAsistente && (
+              <button onClick={() => setMostrarAsistente(true)} style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af', borderRadius: '6px', padding: '0.5rem', fontSize: '0.875rem', cursor: 'pointer', marginBottom: '0.75rem', width: '100%' }}>
+                ✨ Crear con IA
+              </button>
+            )}
             {errorModal && <p role="alert" style={{ color: '#b91c1c', fontSize: '0.875rem', marginBottom: '0.75rem' }}>{errorModal}</p>}
+            {modalTarea.tipo === 'crear' && mostrarAsistente && (
+              <AsistentePanel
+                onSugerencia={(s: SugerenciaIA) => {
+                  setInputTitulo(s.titulo)
+                  setInputContenido(s.contenido)
+                  setMostrarAsistente(false)
+                }}
+                onCerrar={() => setMostrarAsistente(false)}
+              />
+            )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Título *</label>
@@ -330,6 +390,11 @@ export default function TableroPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Panel de comentarios lateral */}
+      {tareaComentarios !== null && (
+        <ComentariosPanel tareaId={tareaComentarios} onCerrar={() => setTareaComentarios(null)} />
       )}
     </div>
   )

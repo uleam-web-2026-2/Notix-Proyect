@@ -10,6 +10,8 @@ import RegistroPage from '@/pages/RegistroPage'
 import PrivacidadPage from '@/pages/PrivacidadPage'
 import TablerosPage from '@/pages/TablerosPage'
 import TableroPage from '@/pages/TableroPage'
+import PagoPage from '@/pages/PagoPage'
+import MiembrosPage from '@/pages/MiembrosPage'
 import PerfilPage from '@/pages/PerfilPage'
 import ReportesPage from '@/pages/ReportesPage'
 import RutaProtegida from '@/components/RutaProtegida'
@@ -38,6 +40,8 @@ const router = createBrowserRouter([
     children: [
       { path: '/tableros', element: <TablerosPage /> },
       { path: '/tableros/:id', element: <TableroPage /> },
+      { path: '/tableros/:id/pago', element: <PagoPage /> },
+      { path: '/tableros/:id/miembros', element: <MiembrosPage /> },
       { path: '/perfil', element: <PerfilPage /> },
       { path: '/reportes', element: <ReportesPage /> },
     ],

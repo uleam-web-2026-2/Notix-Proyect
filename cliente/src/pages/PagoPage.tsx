@@ -1,0 +1,135 @@
+import { useState } from 'react'
+import { useParams, Link } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { getTablero } from '@/api/tableros'
+import { pagar, getPago } from '@/api/pagos'
+import { ApiError } from '@/api/client'
+import { useWebSocket } from '@/hooks/useWebSocket'
+import type { AvisoWS } from '@/types/api'
+
+// Tarjetas de demo (el formulario dice «Pago de prueba»).
+const TARJETA_APROBADA = '4242 4242 4242 4242'
+const TARJETA_RECHAZADA = '4000 0000 0000 0002'
+
+export default function PagoPage() {
+  const { id } = useParams<{ id: string }>()
+  const tableroId = Number(id)
+  const qc = useQueryClient()
+  const [tarjeta, setTarjeta] = useState('')
+  const [cupon, setCupon] = useState('')
+  const [mensaje, setMensaje] = useState('')
+  const [aviso, setAviso] = useState('')
+
+  const { data: tablero } = useQuery({ queryKey: ['tablero', tableroId], queryFn: () => getTablero(tableroId) })
+  const { data: pagoActual, isError: sinPagos } = useQuery({
+    queryKey: ['pago', tableroId],
+    queryFn: () => getPago(tableroId),
+    retry: false,
+  })
+
+  // Aviso por WebSocket cuando el pago se resuelve.
+  useWebSocket({
+    onAviso: (a: AvisoWS) => {
+      if (a.id === tableroId && (a.tipo === 'pago_aprobado' || a.tipo === 'pago_rechazado')) {
+        qc.invalidateQueries({ queryKey: ['pago', tableroId] })
+        qc.invalidateQueries({ queryKey: ['tablero', tableroId] })
+        setAviso(a.tipo === 'pago_aprobado' ? '✅ ¡Pago aprobado! Tu tablero ahora es Pro.' : '❌ Pago rechazado. Verifica la tarjeta.')
+      }
+    },
+  })
+
+  const hacerPago = useMutation({
+    mutationFn: () => pagar(tableroId, { tarjeta, cupon: cupon.trim() || undefined }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['pago', tableroId] })
+      setMensaje('')
+    },
+    onError: (err) => {
+      if (err instanceof ApiError) {
+        if (err.status === 409) setMensaje('Ya hay un pago pendiente o aprobado para este tablero.')
+        else if (err.status === 422) setMensaje('Tarjeta inválida. Usa 16 dígitos.')
+        else setMensaje(err.message)
+      } else setMensaje('No se pudo conectar con el servidor.')
+    },
+  })
+
+  function formatTarjeta(v: string) {
+    return v.replace(/\D/g, '').slice(0, 16).replace(/(.{4})/g, '$1 ').trim()
+  }
+
+  const esPro = tablero?.plan === 'pro'
+
+  return (
+    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+      <nav style={{ background: '#2563eb', color: 'white', padding: '0 1.5rem', height: '52px', display: 'flex', alignItems: 'center', gap: '1rem' }}>
+        <Link to={`/tableros/${tableroId}`} style={{ color: 'white', fontSize: '0.875rem' }}>← Volver al tablero</Link>
+        <span style={{ fontWeight: 600 }}>{tablero?.titulo}</span>
+      </nav>
+      <main style={{ maxWidth: '480px', margin: '2rem auto', padding: '0 1rem' }}>
+        <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '1.5rem' }}>Pago de tablero</h1>
+
+        {aviso && (
+          <div role="status" style={{ padding: '0.75rem', borderRadius: '8px', marginBottom: '1rem', background: aviso.startsWith('✅') ? '#f0fdf4' : '#fef2f2', border: `1px solid ${aviso.startsWith('✅') ? '#86efac' : '#fca5a5'}`, color: aviso.startsWith('✅') ? '#15803d' : '#b91c1c' }}>
+            {aviso}
+          </div>
+        )}
+
+        {esPro ? (
+          <div style={{ background: 'white', borderRadius: '12px', padding: '1.5rem', boxShadow: '0 2px 8px rgba(0,0,0,0.08)', textAlign: 'center' }}>
+            <p style={{ fontSize: '1.25rem', marginBottom: '0.5rem' }}>✅ Tu tablero ya es Pro</p>
+            <p style={{ color: '#64748b', fontSize: '0.9rem' }}>Disfruta de todas las funciones sin límite.</p>
+          </div>
+        ) : (
+          <>
+            {/* Estado del último pago */}
+            {!sinPagos && pagoActual && (
+              <div style={{ background: 'white', borderRadius: '10px', padding: '1rem', marginBottom: '1rem', boxShadow: '0 1px 3px rgba(0,0,0,0.08)' }}>
+                <p style={{ fontSize: '0.875rem', color: '#64748b', marginBottom: '0.25rem' }}>Último pago:</p>
+                <p style={{ fontWeight: 600 }}>
+                  {/* Estado siempre en texto, nunca solo con color */}
+                  Estado: <span>{pagoActual.estado === 'pendiente' ? '⏳ Pago pendiente' : pagoActual.estado === 'aprobado' ? '✅ Aprobado' : '❌ Rechazado'}</span>
+                </p>
+                {pagoActual.monto_cobrado > 0 && (
+                  <p style={{ fontSize: '0.8rem', color: '#64748b' }}>Cobrado: {pagoActual.monto_cobrado} centavos</p>
+                )}
+                {pagoActual.motivo && (
+                  <p style={{ fontSize: '0.8rem', color: '#dc2626' }}>Motivo: {pagoActual.motivo}</p>
+                )}
+              </div>
+            )}
+            {sinPagos && <p style={{ color: '#64748b', fontSize: '0.875rem', marginBottom: '1rem' }}>Sin pagos registrados.</p>}
+
+            {/* Formulario de pago de prueba */}
+            <div style={{ background: 'white', borderRadius: '12px', padding: '1.5rem', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
+              <h2 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '1rem' }}>Pago de prueba</h2>
+              <p style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '0.75rem' }}>
+                Tarjetas de demo:<br />
+                <code style={{ background: '#f1f5f9', padding: '0.1rem 0.3rem', borderRadius: '4px' }}>{TARJETA_APROBADA}</code> (se aprueba) ·{' '}
+                <code style={{ background: '#f1f5f9', padding: '0.1rem 0.3rem', borderRadius: '4px' }}>{TARJETA_RECHAZADA}</code> (se rechaza)
+              </p>
+              {mensaje && (
+                <p role="alert" style={{ color: '#b91c1c', fontSize: '0.875rem', marginBottom: '0.75rem' }}>{mensaje}</p>
+              )}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Número de tarjeta</label>
+                  <input value={tarjeta} onChange={e => setTarjeta(formatTarjeta(e.target.value))} placeholder="1234 5678 9012 3456" maxLength={19}
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem', fontFamily: 'monospace', letterSpacing: '0.1em' }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Cupón (opcional)</label>
+                  <input value={cupon} onChange={e => setCupon(e.target.value.toUpperCase())} placeholder="BIENVENIDA10"
+                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem' }} />
+                </div>
+                <button onClick={() => hacerPago.mutate()} disabled={hacerPago.isPending || !tarjeta}
+                  style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', padding: '0.75rem', fontWeight: 600, opacity: hacerPago.isPending || !tarjeta ? 0.6 : 1 }}>
+                  {hacerPago.isPending ? 'Procesando…' : 'Pagar (100 centavos)'}
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  )
+}
