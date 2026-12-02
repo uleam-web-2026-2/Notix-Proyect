@@ -112,6 +112,21 @@ func TestGraphQLEndpoint(t *testing.T) {
 	if resp.code != http.StatusOK {
 		t.Errorf("consulta depth 3 con MaxDepth 8 = %d, want 200", resp.code)
 	}
+
+	// ── 6. __schema con DisableIntrospection → data vacío/nulo ───────────
+	// graph-gophers ignora __schema silenciosamente: la respuesta es 200
+	// pero data no contiene el campo __schema (devuelve null o ausente).
+	introQ := `{"query":"{ __schema { types { name } } }"}`
+	resp = gqlPost(t, introQ, tokP)
+	if resp.code != http.StatusOK {
+		t.Errorf("__schema status = %d, want 200 (graph-gophers devuelve 200 con data vacío)", resp.code)
+	}
+	// El campo data["__schema"] debe ser nil o ausente.
+	if data, ok := resp.Data["__schema"]; ok && data != nil {
+		t.Errorf("__schema con DisableIntrospection no debe devolver datos, llegó: %v", data)
+	} else {
+		t.Log("__schema: DisableIntrospection activa — campo ausente o nil en data ✓")
+	}
 }
 
 type httpResponseBody struct {

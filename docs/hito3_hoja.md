@@ -163,7 +163,8 @@ Solo el creador del registro conectado recibe su aviso; otro usuario del mismo r
 **Endpoint:** `POST /graphql`  
 **Autenticación:** Bearer token requerido. Sin token: 401. Con `colaborador@notix.test` (rol colaborador): 403.  
 **MaxDepth:** 8. Una consulta que lo supere devuelve `errors` y `data: null`.  
-**Nota:** el esquema de Notix tiene profundidad máxima natural de 4 niveles de negocio. `graph-gophers/graphql-go` no aplica MaxDepth a la introspección (`__schema`), que es comportamiento estándar de la especificación GraphQL.
+**Introspección:** desactivada (`DisableIntrospection()`). El esquema está publicado en `docs/esquema.graphql` y `docs/api.html`. El programa de revisión envía las consultas de la hoja, no consultas de introspección.  
+**Nota técnica:** el campo `ColumnaConTareas.tablero` crea el ciclo que permite construir consultas de profundidad arbitraria y demostrar el rechazo en vivo con la configuración real (MaxDepth=8).
 
 ### Consulta 1 — Tareas por columna
 
@@ -310,15 +311,15 @@ PENDIENTE (se completa el lunes 7 de diciembre).
 
 ## Parte 10 · Recuadro de cumplimiento
 
-- [x] Todo publicado con HTTPS — PENDIENTE (depende de la publicación)
-- [ ] Contrato sin «(plan)» — ✅ cumple
+- [ ] Todo publicado con HTTPS — PENDIENTE (depende de la publicación)
+- [x] Contrato sin «(plan)» — ✅ cumple
 - [ ] Cliente completo de los dos roles — PENDIENTE
 - [ ] Cinco pruebas con sus cambios — PENDIENTE
-- [x] Embudo medido con analítica de un tercero — PENDIENTE
+- [ ] Embudo medido con analítica de un tercero — PENDIENTE
 - [x] Pagos aparte, con su cola — ✅ cumple
 - [x] Pendiente con pagos caído y cobro una sola vez — ✅ cumple
-- [x] WebSocket con sesión — ✅ cumple
-- [x] Reportes por GraphQL con límite — ✅ cumple (MaxDepth=8)
+- [x] WebSocket con sesión — ✅ cumple (backend); falta cliente
+- [x] Reportes por GraphQL con límite — ✅ cumple (MaxDepth=8, introspección desactivada)
 - [x] 401, 403, CORS y 429 — ✅ cumple
 - [x] IA desde el servidor, con dos proveedores — ✅ cumple
-- [x] Servidor MCP con herramientas — ✅ cumple
+- [x] Servidor MCP con herramientas — ✅ cumple (backend)

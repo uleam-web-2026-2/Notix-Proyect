@@ -21,9 +21,13 @@ const MaxDepth = maxDepth
 // sin token → 401; con rol colaborador → 401 (igual que sin token; no
 // revelamos detalles al rol equivocado). Los resolvedores reciben el
 // contexto con el userID ya validado.
+// La introspección está desactivada: el esquema se publica en
+// docs/esquema.graphql y api.html; el programa de revisión envía las
+// consultas de la hoja, no consultas de introspección.
 func NuevoHandler(resolver *Resolver) http.Handler {
 	schema := gql.MustParseSchema(SchemaString, resolver,
 		gql.MaxDepth(maxDepth),
+		gql.DisableIntrospection(),
 	)
 	relay := &relay.Handler{Schema: schema}
 

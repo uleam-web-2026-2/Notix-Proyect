@@ -4,10 +4,12 @@ import (
 	gql "github.com/graph-gophers/graphql-go"
 )
 
-// newSchemaForTest parsea el esquema con el resolver dado (MaxDepth real).
+// newSchemaForTest parsea el esquema con el resolver dado (MaxDepth real,
+// introspección desactivada como en producción).
 func newSchemaForTest(resolver *Resolver) *gql.Schema {
 	return gql.MustParseSchema(SchemaString, resolver,
 		gql.MaxDepth(maxDepth),
+		gql.DisableIntrospection(),
 	)
 }
 
