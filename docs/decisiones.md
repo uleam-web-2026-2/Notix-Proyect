@@ -311,6 +311,77 @@ títulos exactos que pide la rúbrica: «Qué elegimos», «Qué descartamos» y
 (en la pregunta 6, «Qué cambiamos» y «Por qué»). Cada respuesta se escribe en la
 rama donde se toma la decisión y crece con cada integración.
 
+### D-arq-1 · Máquina de estados como mapa
+
+#### Qué elegimos
+La máquina de estados de las tareas se implementa como un mapa en
+`internal/services/negocio/transiciones.go`. `validTransition` en
+`tarea_service.go` conserva su firma original y delega en `negocio.EsValida`.
+`TestValidTransition` sigue intacto.
+
+#### Qué descartamos
+Mantener la lógica de transiciones dentro de los handlers o en un switch suelto.
+
+#### Por qué
+Un estado nuevo requiere una línea o un archivo nuevo en el mapa; no se toca ningún
+handler ni ninguna prueba existente. El PDF exige que el cambio sorpresa «B»
+(estado nuevo) sea absorbible con mínimos cambios de código.
+
+---
+
+### D-arq-2 · DTOs por entidad en archivos propios
+
+#### Qué elegimos
+Los DTOs de entrada y de respuesta viven en archivos separados por entidad dentro
+de `internal/handlers/` (por ejemplo, `tablero_dtos.go`, `tarea_dtos.go`).
+
+#### Qué descartamos
+Un único archivo de DTOs para todo el sistema, o DTOs mezclados con los handlers.
+
+#### Por qué
+Facilita encontrar y modificar el contrato de una entidad sin tocar el handler.
+Para el cambio sorpresa «A» (campo nuevo en la entidad principal), solo se toca
+el DTO de entrada y el de respuesta de esa entidad.
+
+---
+
+### D-arq-3 · GraphQL en `internal/graphql/`
+
+#### Qué elegimos
+Los resolvedores GraphQL viven en `internal/graphql/`. El handler llama a
+`services.ReporteService`; los resolvedores no importan GORM, `database/sql`
+ni sqlc.
+
+#### Qué descartamos
+Resolvedores que acceden directamente a la base de datos.
+
+#### Por qué
+Mantiene la misma dirección de dependencia que el resto de la API: handlers →
+services → interfaces de repository. El cambio sorpresa «C» (reporte nuevo) solo
+requiere un campo en el esquema, un método en el servicio y un resolvedor nuevo;
+no hay que tocar la capa de base de datos directamente.
+
+---
+
+### D-arq-migraciones · Migraciones SQL con archivos numerados
+
+#### Qué elegimos
+Un paquete `db/migrations/` con archivos `.sql` embebidos, una transacción por
+archivo y una tabla `migraciones` que registra los ya aplicados. El comando
+`migrate` los ejecuta después de AutoMigrate y de los GRANTs.
+
+#### Qué descartamos
+Reescribir todo en SQL a mano ni sustituir AutoMigrate (riesgo alto a cinco días
+del cierre con la base ya publicada).
+
+#### Por qué
+AutoMigrate maneja las tablas que no cambian; las migraciones SQL cubren los
+cambios nuevos (columnas de embudo, tabla `eventos_embudo`). Idempotente: correr
+`migrate` dos veces no repite nada. Los GRANTs de las tablas nuevas van dentro
+del SQL de cada migración.
+
+---
+
 ### 1. Broker o tabla de pendientes para la cola
 
 #### Qué elegimos

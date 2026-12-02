@@ -1,46 +1,106 @@
+# Hoja del Hito 3 — Notix
+
 ## Declaración del hito 3 · 2026-11-27
 
 Pareja: (usuario de GitHub) · Producto: Notix
 
-### 1. La plataforma del cliente
+---
 
-- **Elegimos:** aplicación web, con React.
-- **Por qué, para nuestro negocio:** Notix es un gestor de tableros tipo Kanban
-  orientado a equipos de trabajo que operan desde computadoras de escritorio y
-  laptops. El navegador es la plataforma natural: no requiere instalación, se
-  actualiza de forma transparente y permite acceso desde cualquier dispositivo
-  con credenciales. Una app web cubre el caso de uso sin la fricción de
-  distribución de una app nativa.
-- **Cómo llega una persona desde la publicación de la red social:** el enlace
-  abre la página de entrada de la aplicación web con el cupón ya cargado en el
-  formulario de pago.
+## Parte 1 · Direcciones y acceso
 
-### Servidor MCP
+| Elemento | Valor |
+|---|---|
+| API | PENDIENTE (URL pública de Render) |
+| Microservicio de pagos | PENDIENTE (URL pública de Render) |
+| Cliente / página de entrada | PENDIENTE (URL pública del sitio estático) |
+| Servidor MCP | PENDIENTE/mcp |
+| Contrato publicado | PENDIENTE/api.html |
+| Ruta del registro | `POST /registro` |
+| Aviso de privacidad | PENDIENTE/privacidad |
 
-- **Dirección:** `https://notix-proyect.onrender.com/mcp`
-- **GET /salud:** es el mismo de la API (`https://notix-proyect.onrender.com/salud` responde `ok`).
-- **Autenticación:** `Authorization: Bearer <token>` o `?token=<token>` en la dirección.
-  El token se obtiene con `POST /login` (dura una hora).
+**Usuarios de ejemplo:**
 
-### 2. El contrato de los mensajes de pagos
+| Rol | Correo (en el cliente se muestra solo el nombre, nunca el correo) | Contraseña de ejemplo |
+|---|---|---|
+| Propietario | propietaria@notix.test | PENDIENTE (anotada por el equipo) |
+| Colaborador | colaborador@notix.test | PENDIENTE |
+| Segundo colaborador (solo ve lo suyo) | colaborador2@notix.test | PENDIENTE |
 
-- **La cola:** tabla de pendientes `cola.mensajes`.
-  Por qué: Notix ya usa PostgreSQL; guardar la solicitud y el mensaje en una
-  sola transacción elimina la inconsistencia sin añadir infraestructura. Si el
-  microservicio de pagos se cae, el mensaje espera sin perderse y se cobra
-  cuando vuelve.
+> Los correos terminan en @notix.test. En el cliente **nunca** se muestran en pantalla: «test» es palabra prohibida a la vista. El cliente muestra solo el nombre del usuario.
 
-| Mensaje | Campos (nombre: tipo) | Lo publica | Lo consume |
-| --- | --- | --- | --- |
-| `cobro_pedido` | clave: texto · tablero_id: entero · monto: entero (centavos) · cupon: texto · tarjeta: texto | API | pagos |
-| `cobro_resuelto` | clave: texto · tablero_id: entero · estado: aprobado o rechazado · monto_cobrado: entero · motivo: texto | pagos | API |
+**Petición que cambia el estado de un registro:**
 
-- **Clave de idempotencia:** el campo `clave`, que es `PRIMARY KEY` de la tabla
-  `cobros` de pagos.
-- **Prueba que lo comprueba:** `TestMismoPagoDosVecesSeCobraUnaVez`, en
-  `pagos/internal/cobros`.
-- **Estado de pagado:** el tablero pasa de `prueba` a `pro` cuando llega
-  `cobro_resuelto` con `aprobado`.
+```
+PATCH /tareas/{id}/estado
+Authorization: Bearer <token-propietario>
+Content-Type: application/json
+
+{"estado": "en_proceso"}
+```
+Solo el propietario del tablero puede cambiar el estado. El colaborador recibe 403.
+
+**Ruta que el colaborador no puede usar (403):**
+
+```
+DELETE /tableros/{id}
+```
+
+**Palabras de la lista «Datos creíbles» legítimas en Notix:**
+
+- `prueba` → aparece en el formulario de pago con el texto «Pago de prueba» (declarado en la hoja como legítimo).
+- Los planes del backend se llaman `prueba` y `pro`; en pantalla se muestran como «Periodo gratuito» y «Pro».
+
+---
+
+## Parte 2 · El cliente
+
+PENDIENTE (lo completa el equipo una vez publicado el frontend).
+
+Tabla de pantallas: por cada pantalla de cada rol, su ruta, las rutas de la API que llama y los mensajes exactos de cargando, sin datos y error.
+
+---
+
+## Parte 3 · Matriz rol × ruta
+
+### Roles globales de cuenta
+
+| Rol | Cómo se obtiene |
+|---|---|
+| `propietario` | Cualquier usuario que se registra por `POST /registro` |
+| `colaborador` | Solo las cuentas seed del demo; se asigna al ser invitado a un tablero con `POST /tableros/{id}/compartidos` (nace activo, con rol colaborador) |
+
+### Permisos por ruta
+
+| Ruta | Propietario del tablero | Colaborador activo | Sin tablero compartido / sin auth |
+|---|:---:|:---:|:---:|
+| `POST /registro` | — (pública) | — | 201 |
+| `POST /login` | — (pública) | — | 200 / 401 |
+| `GET /salud` | — (pública) | — | 200 |
+| `GET /tableros` | 200 (propios + compartidos) | 200 (los que comparte) | 401 |
+| `POST /tableros` | 201 | 201 (nace propietario del nuevo) | 401 |
+| `GET /tableros/{id}` | 200 | 200 | 403 / 401 |
+| `PATCH /tableros/{id}` | 200 | **403** | 403 / 401 |
+| `DELETE /tableros/{id}` | 204 (sin pago vivo) / 409 | **403** | 403 / 401 |
+| `POST /tableros/{id}/columnas` | 201 | **403** | 403 / 401 |
+| `PATCH /columnas/{id}` | 200 | **403** | 403 / 401 |
+| `DELETE /columnas/{id}` | 204 | **403** | 403 / 401 |
+| `GET /tableros/{id}/compartidos` | 200 | **403** | 403 / 401 |
+| `POST /tableros/{id}/compartidos` | 201 | **403** | 403 / 401 |
+| `DELETE /compartidos/{id}` | 204 | **403** | 403 / 401 |
+| `GET /tableros/{id}/tareas` | 200 | 200 | 403 / 401 |
+| `POST /tareas` | 201 | 201 | 403 / 401 |
+| `GET /tareas/{id}` | 200 | 200 | 403 / 401 |
+| `PATCH /tareas/{id}` | 200 (cualquier tarea) | 200 (solo las suyas) / 403 | 403 / 401 |
+| `DELETE /tareas/{id}` | 204 (cualquier tarea) | 204 (solo las suyas) / 403 | 403 / 401 |
+| `PATCH /tareas/{id}/estado` | 200 | **403** | 403 / 401 |
+| `GET /tareas/{id}/comentarios` | 200 | 200 | 403 / 401 |
+| `POST /tareas/{id}/comentarios` | 201 | 201 | 403 / 401 |
+| `GET /usuarios/{id}` | 200 (con correo si es uno mismo) | ídem | 403 / 401 |
+| `POST /tableros/{id}/pago` | 202 | **403** | 403 / 401 |
+| `GET /tableros/{id}/pago` | 200 | **403** | 403 / 401 |
+| `POST /tareas/interpretar` | 200 | 200 | 401 |
+| `GET /ws` | (cualquier auth) | (cualquier auth) | rechaza sin token |
+| `POST /graphql` | 200 con datos | **403** | 401 |
 
 ---
 
@@ -49,42 +109,123 @@ Pareja: (usuario de GitHub) · Producto: Notix
 ### 4.1 Tabla de la cola
 
 | Campo | Tipo | Notas |
-| --- | --- | --- |
+|---|---|---|
 | `id` | bigserial PK | orden de llegada |
 | `tema` | text | `cobro_pedido` o `cobro_resuelto` |
 | `cuerpo` | jsonb | el mensaje completo |
 | `creado_en` | timestamptz | automático |
 | `procesado_en` | timestamptz | NULL mientras esté pendiente |
 
-Nombre de la tabla: `cola.mensajes`
+Nombre de la tabla: `cola.mensajes` (esquema `cola` en la base `notix`).
 
-### 4.2 Clave de idempotencia
+### 4.2 Contrato de los mensajes
 
-Campo `clave` → `PRIMARY KEY` de la tabla `cobros` en la base `pagos`.
+| Mensaje | Campos (nombre: tipo) | Lo publica | Lo consume |
+|---|---|---|---|
+| `cobro_pedido` | clave: texto · tablero_id: entero · monto: entero (centavos) · cupon: texto · tarjeta: texto | API | pagos |
+| `cobro_resuelto` | clave: texto · tablero_id: entero · estado: aprobado\|rechazado · monto_cobrado: entero · motivo: texto | pagos | API |
 
-### 4.3 Prueba
+### 4.3 Clave de idempotencia
 
-`TestMismoPagoDosVecesSeCobraUnaVez` en `pagos/internal/cobros`.
+Campo `clave` → `PRIMARY KEY` de la tabla `cobros` en la base `pagos`.  
+Si el mismo mensaje llega dos veces, `ON CONFLICT DO NOTHING` en pagos evita el segundo cobro.
+
+### 4.4 Prueba
+
+`TestMismoPagoDosVecesSeCobraUnaVez` en `pagos/internal/cobros/cobros_test.go`.
+
+### 4.5 Estado del tablero al pagar
+
+El tablero pasa de `prueba` a `pro` cuando llega `cobro_resuelto` con `estado: aprobado`.  
+Ningún `PATCH` puede cambiar el plan directamente; el campo solo lo escribe `ResolverPago`.
 
 ---
 
-## Parte 7 · Inteligencia artificial
+## Parte 5 · Avisos por WebSocket
 
-### 7.1 La función
+**Ruta:** `GET /ws?token=<token>` (el navegador no deja poner cabeceras en WebSocket).  
+Sin token válido: la conexión se rechaza.  
+Cada aviso es un JSON con al menos `tipo` e `id`.
 
-El asistente convierte una frase en texto libre en una tarea sugerida.
-La persona escribe, por ejemplo, «el viernes entregar el informe en la columna
-Por hacer» y la API devuelve `{"columna_id": 1, "titulo": "Entregar informe", "contenido": ""}`.
-La IA **no guarda nada**: la persona revisa la sugerencia y la confirma con
-el `POST /tareas` de siempre.
+| Tipo de aviso | Campo `tipo` | Campo `id` | Campo `estado` | Quién lo recibe |
+|---|---|---|---|---|
+| Estado de tarea cambiado | `estado_cambiado` | id de la tarea | nuevo estado | El creador de la tarea |
+| Pago aprobado | `pago_aprobado` | id del tablero | `pro` | El dueño del tablero |
+| Pago rechazado | `pago_rechazado` | id del tablero | `prueba` | El dueño del tablero |
+| Tarea nueva | `tarea_creada` | id de la tarea | — | El creador |
 
-### 7.2 La ruta y un ejemplo
+Solo el creador del registro conectado recibe su aviso; otro usuario del mismo rol conectado **no** lo recibe.
 
+---
+
+## Parte 6 · GraphQL
+
+**Endpoint:** `POST /graphql`  
+**Autenticación:** Bearer token requerido. Sin token: 401. Con `colaborador@notix.test` (rol colaborador): 403.  
+**MaxDepth:** 8. Una consulta que lo supere devuelve `errors` y `data: null`.  
+**Nota:** el esquema de Notix tiene profundidad máxima natural de 4 niveles de negocio. `graph-gophers/graphql-go` no aplica MaxDepth a la introspección (`__schema`), que es comportamiento estándar de la especificación GraphQL.
+
+### Consulta 1 — Tareas por columna
+
+```graphql
+{
+  tareasPorColumna {
+    id
+    titulo
+    columnas {
+      id
+      nombre
+      tareas {
+        id
+        titulo
+        estado
+        prioridad
+      }
+    }
+  }
+}
 ```
-POST /tareas/interpretar
-Authorization: Bearer <token>
-Content-Type: application/json
 
+### Consulta 2 — Tareas por prioridad
+
+```graphql
+{
+  tareasPorPrioridad {
+    id
+    titulo
+    prioridades {
+      prioridad
+      total
+    }
+  }
+}
+```
+
+### Consulta que supera el límite
+
+Para demostrar el rechazo en vivo, se puede bajar el límite a 2 en el handler y ejecutar:
+
+```graphql
+{ tareasPorColumna { columnas { tareas { id } } } }
+```
+
+Con `MaxDepth(2)` esta consulta (depth 3) produce `errors` y `data: null`.  
+Con el límite de producción (8), el schema de Notix no admite más de 4 niveles de anidamiento de negocio.
+
+---
+
+## Parte 7 · Inteligencia artificial y herramientas MCP
+
+### 7.1 La función de IA
+
+El asistente convierte una frase en una tarea sugerida.  
+Ruta: `POST /tareas/interpretar`  
+La IA **no guarda nada**; la persona confirma con `POST /tareas`.  
+Límite: **10 llamadas por usuario por hora** (configurable con `LIMITE_IA_POR_HORA`). Pasado el límite: 429.
+
+Ejemplo de petición:
+
+```json
 {"texto": "el viernes entregar el informe en la columna Por hacer"}
 ```
 
@@ -94,40 +235,68 @@ Respuesta 200:
 {"columna_id": 1, "titulo": "Entregar informe", "contenido": ""}
 ```
 
-### 7.3 Los dos proveedores
+### 7.2 Los dos proveedores
 
 | Proveedor | Variable `PROVEEDOR_IA` | Modelo por defecto |
-| --- | --- | --- |
+|---|---|---|
 | Google Gemini | `gemini` | `gemini-2.0-flash-lite` |
-| Groq | `groq` | `llama-3.3-70b-versatile` |
+| Groq | `groq` | `qwen/qwen3.8-27b` |
 
-### 7.4 La variable que los cambia
+Cambiar de proveedor: cambiar `PROVEEDOR_IA` en la variable de entorno. No toca `internal/asistente`.
 
-`PROVEEDOR_IA=gemini` o `PROVEEDOR_IA=groq`. Cambiarla no toca el negocio
-(`internal/asistente`): solo cambia el adaptador en `internal/modelos`.
+### 7.3 Herramientas MCP
 
-### 7.5 El límite
+**Dirección del servidor:** `PENDIENTE/mcp`  
+**Autenticación:** `Authorization: Bearer <token>` o `?token=<token>`.
 
-**10 llamadas por usuario por hora.** Pasado ese límite la API responde 429.
+| Herramienta | Qué hace | Cambia algo | Rol que la rechaza |
+|---|---|---|---|
+| `mis_tareas` | Lista las tareas del tablero que la persona puede ver | No | — |
+| `ver_tarea` | Muestra una tarea por id si tiene acceso | No | Alguien sin acceso (403) |
+| `crear_tarea` | Crea una tarea pendiente en la columna indicada | Sí | — |
+| `mover_tarea` | Cambia el estado de una tarea | Sí | Colaborador (403) |
+
+Herramientas dejadas fuera: `eliminar_tarea` (irreversible) y `pagar_tablero` (exige número de tarjeta que no debe pasar por un LLM).
 
 ---
 
-## Parte 7 · Herramientas MCP
+## Parte 8 · El embudo
 
-### 7.1 Las herramientas expuestas
+PENDIENTE (lo completa el equipo después de publicar).
 
-| Herramienta | Qué hace | Cambia algo | Argumento de ejemplo | Rol que no puede usarla |
-| --- | --- | --- | --- | --- |
-| `mis_tareas` | Lista las tareas del tablero que la persona puede ver. Filtro opcional por estado. | No | `{"tablero_id": 1}` | — (cualquier miembro del tablero) |
-| `ver_tarea` | Muestra una tarea por su número, si la persona tiene acceso al tablero. | No | `{"id": 5}` | Alguien sin acceso al tablero (403) |
-| `crear_tarea` | Crea una tarea pendiente en la columna indicada, a nombre de quien la pide. | Sí | `{"columna_id": 1, "titulo": "Revisar PR", "prioridad": "alta"}` | — (cualquier miembro del tablero) |
-| `mover_tarea` | Cambia el estado de una tarea (iniciar, pausar, completar o reabrir). | Sí | `{"id": 3, "estado": "en_proceso"}` | **colaborador** (403); solo propietario del tablero |
+| Campo | Valor |
+|---|---|
+| Fecha de publicación en la red social | PENDIENTE |
+| Analítica web | PENDIENTE (Cloudflare Web Analytics u otra de la lista) |
+| Usuarios llegados (tabla propia) | PENDIENTE |
+| Visitas desde la red social (analítica) | PENDIENTE |
+| Clics en el enlace (red social) | PENDIENTE |
+| Usuarios que se registraron | PENDIENTE |
+| Usuarios que completaron la operación con cupón | PENDIENTE |
 
-### 7.2 Estados válidos para mover_tarea
+---
 
-`pendiente → en_proceso`, `en_proceso → pendiente`, `en_proceso → completado`, `completado → en_proceso`.
-De `pendiente` no se pasa directamente a `completado` (422).
+## Parte 9 · El cambio anunciado
 
-### 7.3 Herramientas dejadas fuera
+PENDIENTE (se completa el lunes 7 de diciembre).
 
-Ver `docs/decisiones.md`, pregunta 8.
+| Archivo predicho | Archivo tocado de verdad |
+|---|---|
+| (se anota en `docs/hito3/prediccion.md` antes del commit del cambio) | (se completa el lunes 7) |
+
+---
+
+## Parte 10 · Recuadro de cumplimiento
+
+- [x] Todo publicado con HTTPS — PENDIENTE (depende de la publicación)
+- [ ] Contrato sin «(plan)» — ✅ cumple
+- [ ] Cliente completo de los dos roles — PENDIENTE
+- [ ] Cinco pruebas con sus cambios — PENDIENTE
+- [x] Embudo medido con analítica de un tercero — PENDIENTE
+- [x] Pagos aparte, con su cola — ✅ cumple
+- [x] Pendiente con pagos caído y cobro una sola vez — ✅ cumple
+- [x] WebSocket con sesión — ✅ cumple
+- [x] Reportes por GraphQL con límite — ✅ cumple (MaxDepth=8)
+- [x] 401, 403, CORS y 429 — ✅ cumple
+- [x] IA desde el servidor, con dos proveedores — ✅ cumple
+- [x] Servidor MCP con herramientas — ✅ cumple

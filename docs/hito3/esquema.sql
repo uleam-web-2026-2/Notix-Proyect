@@ -1,15 +1,89 @@
--- Hito 3 · Esquema de las tablas de Notix
+-- Hito 3 · Esquema completo de Notix
 -- La API crea las tablas con «go run . migrate» (AutoMigrate + migraciones
 -- SQL de db/migrations/); pagos crea las suyas al arrancar.
--- Este archivo refleja el estado final de la base, incluidos los GRANT
--- del rol de mínimo privilegio notix_api.
+-- Este archivo refleja el estado final de la base, con los GRANT del rol
+-- de mínimo privilegio notix_api (solo sobre sus tablas) y de pagos_cola.
 
 ---------------------------------------------------------------- API (base: notix)
 -- Tablas creadas por AutoMigrate: usuarios, cuentas, tableros, columnas,
--- tareas, tableros_compartidos, comentarios, solicitudes_pago.
--- Hito 3 (migración 0001): origen y contacto en cuentas.
-ALTER TABLE cuentas ADD COLUMN IF NOT EXISTS origen varchar(40) NOT NULL DEFAULT '';
-ALTER TABLE cuentas ADD COLUMN IF NOT EXISTS acepta_contacto boolean NOT NULL DEFAULT false;
+-- tareas, tableros_compartidos, comentarios.
+
+CREATE TABLE usuarios (
+    id      bigserial    PRIMARY KEY,
+    nombre  text         NOT NULL,
+    correo  text         NOT NULL UNIQUE,
+    clave   text         NOT NULL,
+    creado  timestamptz  NOT NULL DEFAULT now()
+);
+
+CREATE TABLE cuentas (
+    id               bigserial    PRIMARY KEY,
+    usuario_id       bigint       NOT NULL UNIQUE REFERENCES usuarios(id),
+    correo           text         NOT NULL UNIQUE,
+    clave_hash       text         NOT NULL,
+    rol              varchar(20)  NOT NULL CHECK (rol IN ('propietario', 'colaborador')),
+    -- Hito 3 (migración 0001): origen y consentimiento de contacto.
+    origen           varchar(40)  NOT NULL DEFAULT '',
+    acepta_contacto  boolean      NOT NULL DEFAULT false
+);
+
+CREATE TABLE tableros (
+    id          bigserial    PRIMARY KEY,
+    titulo      text         NOT NULL,
+    descripcion text         NOT NULL DEFAULT '',
+    plan        varchar(10)  NOT NULL DEFAULT 'prueba' CHECK (plan IN ('prueba', 'pro')),
+    creador_id  bigint       NOT NULL REFERENCES usuarios(id),
+    creado      timestamptz  NOT NULL DEFAULT now()
+);
+
+CREATE TABLE columnas (
+    id          bigserial  PRIMARY KEY,
+    nombre      text       NOT NULL,
+    orden       int        NOT NULL,
+    tablero_id  bigint     NOT NULL REFERENCES tableros(id)
+);
+
+CREATE TABLE tareas (
+    id           bigserial    PRIMARY KEY,
+    titulo       text         NOT NULL,
+    contenido    text,
+    estado       varchar(20)  NOT NULL DEFAULT 'pendiente'  CHECK (estado IN ('pendiente', 'en_proceso', 'completado')),
+    prioridad    varchar(10)  NOT NULL DEFAULT 'media'      CHECK (prioridad IN ('baja', 'media', 'alta')),
+    fecha_limite timestamptz,
+    columna_id   bigint       NOT NULL REFERENCES columnas(id),
+    creador_id   bigint       NOT NULL REFERENCES usuarios(id),
+    creado       timestamptz  NOT NULL DEFAULT now()
+);
+
+CREATE TABLE tableros_compartidos (
+    id                bigserial    PRIMARY KEY,
+    tablero_id        bigint       NOT NULL REFERENCES tableros(id),
+    usuario_id        bigint       NOT NULL REFERENCES usuarios(id),
+    rol_en_tablero    varchar(20)  NOT NULL DEFAULT 'colaborador' CHECK (rol_en_tablero IN ('propietario', 'colaborador')),
+    estado_invitacion varchar(20)  NOT NULL DEFAULT 'pendiente'   CHECK (estado_invitacion IN ('pendiente', 'activo', 'revocado')),
+    agregado          timestamptz  NOT NULL DEFAULT now(),
+    UNIQUE (tablero_id, usuario_id)
+);
+
+CREATE TABLE comentarios (
+    id        bigserial    PRIMARY KEY,
+    texto     text         NOT NULL,
+    tarea_id  bigint       NOT NULL REFERENCES tareas(id),
+    autor_id  bigint       NOT NULL REFERENCES usuarios(id),
+    creado    timestamptz  NOT NULL DEFAULT now()
+);
+
+CREATE TABLE solicitudes_pago (
+    id            bigserial    PRIMARY KEY,
+    tablero_id    bigint       NOT NULL REFERENCES tableros(id),
+    clave         text         NOT NULL UNIQUE,  -- clave de idempotencia
+    monto         bigint       NOT NULL,          -- centavos, antes del cupón
+    cupon         text,
+    estado        text,                           -- pendiente, aprobado, rechazado
+    monto_cobrado bigint,
+    motivo        text,
+    creada_en     timestamptz
+);
 
 -- Hito 3 (migración 0002): el embudo. Una fila por usuario real; las
 -- cuentas seed no tienen fila. llegada_en es la fecha real en la que el
@@ -32,18 +106,6 @@ CREATE TABLE IF NOT EXISTS migraciones (
     aplicada_en timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE solicitudes_pago (
-    id            bigserial    PRIMARY KEY,
-    tablero_id    bigint       NOT NULL,
-    clave         text         NOT NULL UNIQUE, -- clave de idempotencia que va en el mensaje
-    monto         bigint       NOT NULL,        -- centavos, antes del cupón
-    cupon         text,
-    estado        text,                          -- pendiente, aprobado, rechazado
-    monto_cobrado bigint,
-    motivo        text,
-    creada_en     timestamptz
-);
-
 ---------------------------------------------------------------- COLA (en la base notix, esquema propio)
 CREATE SCHEMA IF NOT EXISTS cola;
 
@@ -54,8 +116,6 @@ CREATE TABLE cola.mensajes (
     creado_en    timestamptz  NOT NULL DEFAULT now(),
     procesado_en timestamptz                     -- NULL mientras esté pendiente
 );
-
--- Índice parcial para consumir mensajes pendientes eficientemente
 CREATE INDEX mensajes_pendientes ON cola.mensajes (tema, id)
     WHERE procesado_en IS NULL;
 
@@ -65,7 +125,6 @@ CREATE TABLE cupones (
     descuento int     NOT NULL CHECK (descuento BETWEEN 1 AND 100),
     activo    boolean NOT NULL DEFAULT true
 );
-
 INSERT INTO cupones (codigo, descuento) VALUES ('BIENVENIDA10', 10);
 
 CREATE TABLE cobros (
@@ -81,23 +140,29 @@ CREATE TABLE cobros (
 );
 
 ---------------------------------------------------------------- ROLES (mínimo privilegio)
--- La API usa notix_api; pagos accede solo a la cola con pagos_cola.
+-- La API usa notix_api; pagos accede a la cola con pagos_cola.
 -- Los roles se crean en docker/postgres/01-roles.sh y 02-pagos.sh.
 --
--- CREATE ROLE notix_api   LOGIN PASSWORD '...';
--- CREATE ROLE pagos_cola  LOGIN PASSWORD '...';
+-- CREATE ROLE notix_api   LOGIN PASSWORD '...';  -- rol de la API
+-- CREATE ROLE pagos_cola  LOGIN PASSWORD '...';  -- rol del microservicio de pagos
 --
--- Permisos de notix_api, SOLO sobre sus tablas:
+-- Permisos de notix_api (SOLO sobre sus tablas en la base notix):
 GRANT USAGE ON SCHEMA public TO notix_api;
 GRANT SELECT ON TABLE cuentas, usuarios, tableros, tableros_compartidos, columnas, tareas TO notix_api;
-GRANT INSERT ON TABLE cuentas, usuarios TO notix_api;                       -- registro (POST /registro)
+GRANT INSERT ON TABLE cuentas, usuarios TO notix_api;                       -- POST /registro
 GRANT USAGE, SELECT ON SEQUENCE cuentas_id_seq, usuarios_id_seq TO notix_api;
+GRANT INSERT, UPDATE ON TABLE tareas TO notix_api;
+GRANT USAGE, SELECT ON SEQUENCE tareas_id_seq TO notix_api;
 GRANT SELECT, INSERT, UPDATE ON TABLE solicitudes_pago TO notix_api;
 GRANT USAGE, SELECT ON SEQUENCE solicitudes_pago_id_seq TO notix_api;
-GRANT UPDATE (plan) ON TABLE tableros TO notix_api;                          -- solo el plan, al aprobarse el pago
+GRANT UPDATE (plan) ON TABLE tableros TO notix_api;                         -- solo el plan, al aprobarse el pago
 GRANT SELECT, INSERT, UPDATE ON TABLE eventos_embudo TO notix_api;          -- embudo
 GRANT USAGE ON SEQUENCE eventos_embudo_id_seq TO notix_api;
--- La cola (esquema propio) la comparten la API y pagos:
--- GRANT USAGE ON SCHEMA cola TO notix_api, pagos_cola;
--- GRANT SELECT, INSERT, UPDATE ON cola.mensajes TO notix_api, pagos_cola;
--- GRANT USAGE ON SEQUENCE cola.mensajes_id_seq TO notix_api, pagos_cola;
+GRANT USAGE ON SCHEMA cola TO notix_api;
+GRANT SELECT, INSERT, UPDATE ON TABLE cola.mensajes TO notix_api;
+GRANT USAGE, SELECT ON SEQUENCE cola.mensajes_id_seq TO notix_api;
+--
+-- Permisos de pagos_cola (SOLO sobre la cola):
+GRANT USAGE ON SCHEMA cola TO pagos_cola;
+GRANT SELECT, INSERT, UPDATE ON TABLE cola.mensajes TO pagos_cola;
+GRANT USAGE, SELECT ON SEQUENCE cola.mensajes_id_seq TO pagos_cola;
