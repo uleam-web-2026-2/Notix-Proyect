@@ -1,0 +1,50 @@
+# Esquema GraphQL de Notix — reportes de tableros.
+# Solo el rol propietario (cuenta.rol = 'propietario') puede ejecutar estas
+# consultas. Sin token: 401. Con rol colaborador: rechazo.
+# El endpoint es POST /graphql.
+# MaxDepth = 8 (configurado en el servidor; una consulta que lo supere es
+# rechazada con un error en el campo "errors" sin devolver datos).
+
+type Query {
+  # Tareas agrupadas por columna para todos los tableros del usuario.
+  # Sin argumentos obligatorios: devuelve los tableros del usuario autenticado.
+  tareasPorColumna: [TableroConColumnas!]!
+
+  # Distribución de tareas por prioridad en todos los tableros del usuario.
+  # Sin argumentos obligatorios: devuelve los tableros del usuario autenticado.
+  tareasPorPrioridad: [TableroConPrioridades!]!
+}
+
+# Un tablero con sus columnas y las tareas de cada una.
+type TableroConColumnas {
+  id: ID!
+  titulo: String!
+  columnas: [ColumnaConTareas!]!
+}
+
+type ColumnaConTareas {
+  id: ID!
+  nombre: String!
+  orden: Int!
+  tareas: [TareaResumen!]!
+}
+
+# Un tablero con el conteo de tareas agrupado por prioridad.
+type TableroConPrioridades {
+  id: ID!
+  titulo: String!
+  prioridades: [GrupoPrioridad!]!
+}
+
+type GrupoPrioridad {
+  prioridad: String!
+  total: Int!
+}
+
+# Vista resumida de una tarea, suficiente para los reportes.
+type TareaResumen {
+  id: ID!
+  titulo: String!
+  estado: String!
+  prioridad: String!
+}

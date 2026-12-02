@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/httprate"
 
 	"notix/config"
+	"notix/internal/graphql"
 	"notix/internal/handlers"
 	"notix/internal/herramientas"
 	"notix/internal/middleware"
@@ -42,6 +43,10 @@ func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRep
 	compartidoService := services.NewCompartidoService(repository.NewCompartidoRepository(db), accessRepository)
 	comentarioService := services.NewComentarioService(repository.NewComentarioRepository(db), tareaRepository, accessRepository)
 	usuarioService := services.NewUsuarioService(repository.NewUsuarioRepository(db))
+
+	// Hito 3 · Fase 5: reportes por GraphQL. Solo propietario.
+	reporteService := services.NewReporteService(repository.NewReporteRepository(db), repository.NewTableroRepository(db))
+	gqlHandler := graphql.NuevoHandler(graphql.NewResolver(reporteService))
 	avisos := transporte.NuevosAvisos(authService, cfg.CORSOrigen)
 	// Hito 3 · MCP demo: si WS_ORIGEN_DEMO está definida, acepta ese origen
 	// adicional en el WebSocket (para la página local de demostración).
@@ -121,6 +126,10 @@ func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRep
 	mux.Handle("GET /tareas/{id}/comentarios", middleware.RequireAuth(authService, http.HandlerFunc(comentarioHandler.Listar)))
 	mux.Handle("POST /tareas/{id}/comentarios", middleware.RequireAuth(authService, http.HandlerFunc(comentarioHandler.Crear)))
 	mux.Handle("GET /usuarios/{id}", middleware.RequireAuth(authService, http.HandlerFunc(usuarioHandler.Ver)))
+
+	// Hito 3 · Fase 5: GraphQL en /graphql. RequireAuth valida el token;
+	// NuevoHandler comprueba que el rol sea propietario.
+	mux.Handle("/graphql", middleware.RequireAuth(authService, gqlHandler))
 
 	// Hito 3: rutas de pago de tableros.
 	if svcPagos != nil {

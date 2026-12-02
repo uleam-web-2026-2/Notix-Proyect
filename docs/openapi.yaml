@@ -25,6 +25,8 @@ tags:
     description: Consulta de usuarios.
   - name: Pagos
     description: Pago de tableros vía cola de mensajes y microservicio de pagos.
+  - name: Reportes
+    description: Reportes de tableros por GraphQL (solo propietario).
 security:
   - bearerAuth: []
 paths:
@@ -716,6 +718,47 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Usuario"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /graphql:
+    post:
+      operationId: graphqlQuery
+      tags: [Reportes]
+      summary: Consultas GraphQL de reportes
+      description: >-
+        Dos reportes disponibles (tareasPorColumna y tareasPorPrioridad), solo
+        para el rol propietario. Sin token, 401. Con rol colaborador, rechazo.
+        MaxDepth = 8: una consulta que lo supere devuelve errors sin datos.
+        El esquema completo está en docs/esquema.graphql.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  type: string
+                  description: "Consulta GraphQL."
+            example:
+              query: "{ tareasPorColumna { id titulo columnas { id nombre tareas { id titulo estado } } } }"
+      responses:
+        "200":
+          description: Respuesta GraphQL (con datos o con errors, según la consulta).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                  errors:
+                    type: array
+                    items:
+                      type: object
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
