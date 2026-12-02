@@ -18,9 +18,10 @@ var (
 )
 
 type TareaService struct {
-	tasks  TareaRepository
-	access BoardAccessRepository
-	avisos Avisador
+	tasks    TareaRepository
+	access   BoardAccessRepository
+	avisos   Avisador
+	escritor TareaEscritorRepository
 }
 
 type Aviso struct {

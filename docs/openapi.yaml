@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Notix API
   version: 1.0.0
-  description: API de Notix. Las operaciones marcadas (plan) están descritas como trabajo futuro y no están implementadas.
+  description: API de Notix — gestor de tableros Kanban.
   license:
     name: Notix student project
     identifier: LicenseRef-Notix-Project
@@ -10,17 +10,19 @@ servers:
   - url: http://127.0.0.1:8080
 tags:
   - name: Autenticación
-    description: Inicio de sesión y disponibilidad.
+    description: Registro, inicio de sesión y disponibilidad.
   - name: Tareas
     description: Operaciones de la entidad principal y su máquina de estados.
   - name: Tableros
-    description: Operaciones planificadas de tableros.
+    description: Tableros Kanban y sus operaciones.
   - name: Columnas
-    description: Operaciones planificadas de columnas Kanban.
+    description: Columnas de un tablero.
   - name: Compartidos
-    description: Invitaciones y permisos planificados.
+    description: Invitaciones y permisos de tablero.
   - name: Comentarios
-    description: Operaciones planificadas de comentarios.
+    description: Comentarios de tareas.
+  - name: Usuarios
+    description: Consulta de usuarios.
   - name: Pagos
     description: Pago de tableros vía cola de mensajes y microservicio de pagos.
 security:
@@ -175,6 +177,11 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/TareaCreate"
+            example:
+              titulo: "Diseñar pantalla de inicio"
+              contenido: "Incluir barra de búsqueda y acceso rápido"
+              columna_id: 1
+              prioridad: "alta"
       responses:
         "201":
           description: Tarea creada en estado pendiente.
@@ -211,16 +218,31 @@ paths:
     patch:
       operationId: actualizarTarea
       tags: [Tareas]
-      summary: Editar título o contenido de tarea (plan)
+      summary: Editar título, contenido, prioridad, fecha límite o mover de columna
+      description: >-
+        El dueño del tablero edita cualquier tarea. El colaborador solo puede
+        editar las que él creó. «estado» no es un campo válido aquí: usar
+        PATCH /tareas/{id}/estado, que solo acepta el propietario del tablero.
+        Mover de columna (columna_id) no cambia el estado; columna_id debe ser
+        del mismo tablero.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/TareaUpdate"
+            example:
+              titulo: "Informe final revisado"
+              prioridad: "alta"
       responses:
         "200":
           description: Tarea actualizada.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tarea"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -232,7 +254,10 @@ paths:
     delete:
       operationId: eliminarTarea
       tags: [Tareas]
-      summary: Eliminar tarea (plan)
+      summary: Eliminar tarea
+      description: >-
+        El dueño del tablero borra cualquier tarea. El colaborador solo borra
+        las que él creó (403 en otro caso).
       responses:
         "204":
           description: Tarea eliminada.
@@ -277,10 +302,11 @@ paths:
     get:
       operationId: listarTableros
       tags: [Tableros]
-      summary: Listar tableros accesibles (plan)
+      summary: Listar tableros accesibles
+      description: Los propios (creador) y los compartidos con invitación activa.
       responses:
         "200":
-          description: (plan) Lista de tableros.
+          description: Lista de tableros.
           content:
             application/json:
               schema:
@@ -292,16 +318,22 @@ paths:
     post:
       operationId: crearTablero
       tags: [Tableros]
-      summary: Crear tablero (plan)
+      summary: Crear tablero
+      description: >-
+        El plan lo asigna el servidor (prueba). prueba_hasta = creado + 10 días
+        (informativo; no bloquea). No envíe plan en el cuerpo.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/TableroCreate"
+            example:
+              titulo: "Mi tablero de proyecto"
+              descripcion: "Seguimiento de tareas del proyecto final"
       responses:
         "201":
-          description: (plan) Tablero creado.
+          description: Tablero creado en plan prueba.
           content:
             application/json:
               schema:
@@ -316,54 +348,70 @@ paths:
     get:
       operationId: obtenerTablero
       tags: [Tableros]
-      summary: Consultar tablero (plan)
+      summary: Consultar tablero
+      description: "Dueño o colaborador activo. Otro usuario: 403."
       responses:
         "200":
-          description: (plan) Tablero encontrado.
+          description: Tablero encontrado.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Tablero"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
     patch:
       operationId: actualizarTablero
       tags: [Tableros]
-      summary: Actualizar tablero (plan)
+      summary: Actualizar título o descripción del tablero
+      description: Solo el dueño del tablero. No acepta el campo plan.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/TableroUpdate"
+            example:
+              titulo: "Proyecto renovado"
       responses:
         "200":
-          description: (plan) Tablero actualizado.
+          description: Tablero actualizado.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Tablero"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
     delete:
       operationId: eliminarTablero
       tags: [Tableros]
-      summary: Eliminar tablero (plan)
+      summary: Eliminar tablero
+      description: >-
+        Solo el dueño. 409 si hay un pago pendiente o aprobado. Borra el
+        tablero con columnas, tareas, comentarios, invitaciones y solicitudes de
+        pago en una transacción. Los mensajes de la cola no se tocan.
       responses:
         "204":
-          description: (plan) Tablero eliminado.
+          description: Tablero eliminado.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/PagoEnCurso"
   /tableros/{id}/pago:
     parameters:
       - $ref: "#/components/parameters/ID"
@@ -439,26 +487,36 @@ paths:
                 const: ok
         "405":
           description: La ruta solo acepta GET.
-  /tableros/{tableroID}/columnas:
+  /tableros/{id}/columnas:
     parameters:
-      - $ref: "#/components/parameters/TableroID"
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
     post:
       operationId: crearColumna
       tags: [Columnas]
-      summary: Crear columna (plan)
+      summary: Crear columna en un tablero
+      description: Solo el dueño del tablero. El servidor calcula el orden.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/ColumnaCreate"
+            example:
+              nombre: "En revisión"
       responses:
         "201":
-          description: (plan) Columna creada.
+          description: Columna creada.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Columna"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -471,49 +529,60 @@ paths:
     patch:
       operationId: actualizarColumna
       tags: [Columnas]
-      summary: Actualizar u ordenar columna (plan)
+      summary: Renombrar o reordenar columna
+      description: Solo el dueño del tablero. Envíe nombre, orden o ambos.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/ColumnaUpdate"
+            example:
+              nombre: "Bloqueado"
       responses:
         "200":
-          description: (plan) Columna actualizada.
+          description: Columna actualizada.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Columna"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
     delete:
       operationId: eliminarColumna
       tags: [Columnas]
-      summary: Eliminar columna (plan)
+      summary: Eliminar columna
+      description: >-
+        Solo el dueño del tablero. Borra la columna con sus tareas y
+        comentarios en una transacción.
       responses:
         "204":
-          description: (plan) Columna eliminada.
+          description: Columna eliminada.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-  /tableros/{tableroID}/compartidos:
+  /tableros/{id}/compartidos:
     parameters:
-      - $ref: "#/components/parameters/TableroID"
+      - $ref: "#/components/parameters/ID"
     get:
       operationId: listarCompartidos
       tags: [Compartidos]
-      summary: Listar invitaciones del tablero (plan)
+      summary: Listar invitaciones del tablero
+      description: "Solo el dueño del tablero ve la lista. Colaborador: 403."
       responses:
         "200":
-          description: (plan) Invitaciones y roles.
+          description: Invitaciones activas con el nombre del invitado.
           content:
             application/json:
               schema:
@@ -527,24 +596,39 @@ paths:
     post:
       operationId: compartirTablero
       tags: [Compartidos]
-      summary: Invitar colaborador (plan)
+      summary: Invitar colaborador al tablero
+      description: >-
+        Solo el dueño. La persona se identifica por correo. Sin cuenta en
+        Notix: 422 con el mismo mensaje para todos los correos. Ya invitada
+        (pendiente o activa): 409. La invitación nace activa con rol
+        colaborador (no hay ruta de aceptación).
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/TableroCompartidoCreate"
+            example:
+              correo: "colaborador@notix.test"
       responses:
         "201":
-          description: (plan) Invitación creada.
+          description: Invitación creada y activa.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/TableroCompartido"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Esa persona ya comparte este tablero.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
   /compartidos/{id}:
@@ -553,10 +637,10 @@ paths:
     delete:
       operationId: revocarCompartido
       tags: [Compartidos]
-      summary: Revocar invitación (plan)
+      summary: Revocar invitación
       responses:
         "204":
-          description: (plan) Acceso revocado.
+          description: Acceso revocado.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -569,10 +653,10 @@ paths:
     get:
       operationId: listarComentarios
       tags: [Comentarios]
-      summary: Listar comentarios de una tarea (plan)
+      summary: Listar comentarios de una tarea
       responses:
         "200":
-          description: (plan) Comentarios de la tarea.
+          description: Comentarios de la tarea.
           content:
             application/json:
               schema:
@@ -588,20 +672,25 @@ paths:
     post:
       operationId: crearComentario
       tags: [Comentarios]
-      summary: Crear comentario en una tarea (plan)
+      summary: Crear comentario en una tarea
+      description: Cualquier miembro del tablero. El autor sale del token.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/ComentarioCreate"
+            example:
+              texto: "Revisado y aprobado el diseño."
       responses:
         "201":
-          description: (plan) Comentario creado.
+          description: Comentario creado.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Comentario"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -613,19 +702,24 @@ paths:
       - $ref: "#/components/parameters/ID"
     get:
       operationId: obtenerUsuario
-      tags: [Autenticación]
-      summary: Consultar usuario (plan)
+      tags: [Usuarios]
+      summary: Consultar usuario
+      description: >-
+        Uno mismo (siempre) o quien comparte tablero con la persona. El correo
+        solo se devuelve para uno mismo. Para otro caso: 403 (nunca 404, para
+        no delatar si el usuario existe). El programa de revisión usa el propio
+        id: recibirá 200.
       responses:
         "200":
-          description: (plan) Usuario encontrado.
+          description: Usuario encontrado. El correo aparece solo si es el propio usuario.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Usuario"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 components:
   securitySchemes:
     bearerAuth:
@@ -812,6 +906,14 @@ components:
           type: string
         descripcion:
           type: string
+        plan:
+          type: string
+          enum: [prueba, pro]
+          description: "prueba = período gratuito; pro = pago aprobado."
+        prueba_hasta:
+          type: string
+          format: date-time
+          description: "creado + 10 días, solo cuando plan = prueba. Nulo con plan pro."
         creador_id:
           type: integer
         creado:
@@ -845,12 +947,11 @@ components:
           type: integer
     ColumnaCreate:
       type: object
-      required: [nombre, orden]
+      required: [nombre]
       properties:
         nombre:
           type: string
-        orden:
-          type: integer
+          maxLength: 100
     ColumnaUpdate:
       type: object
       properties:
@@ -874,9 +975,10 @@ components:
           type: string
           enum: [baja, media, alta]
         fecha_limite:
-          type: string
-          format: date-time
-          nullable: true
+          oneOf:
+            - type: string
+              format: date-time
+            - type: "null"
         columna_id:
           type: integer
         creador_id:
@@ -902,16 +1004,34 @@ components:
           enum: [baja, media, alta]
           default: media
         fecha_limite:
-          type: string
-          format: date-time
-          nullable: true
+          oneOf:
+            - type: string
+              format: date-time
+            - type: "null"
     TareaUpdate:
       type: object
+      description: >-
+        Al menos uno de los campos. No incluya «estado»: ese campo no existe
+        aquí y el cuerpo dará 400 si lo envía.
       properties:
         titulo:
           type: string
+          maxLength: 150
         contenido:
           type: string
+          maxLength: 5000
+        prioridad:
+          type: string
+          enum: [baja, media, alta]
+        fecha_limite:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        columna_id:
+          type: integer
+          minimum: 1
+          description: Mueve a otra columna del mismo tablero.
     CambiarEstadoRequest:
       type: object
       required: [estado]
@@ -928,22 +1048,22 @@ components:
           type: integer
         usuario_id:
           type: integer
+        usuario_nombre:
+          type: string
         rol_en_tablero:
           type: string
           enum: [propietario, colaborador]
         estado_invitacion:
           type: string
           enum: [pendiente, activo, revocado]
-        agregado:
-          type: string
-          format: date-time
     TableroCompartidoCreate:
       type: object
-      required: [usuario_id]
+      required: [correo]
       properties:
-        usuario_id:
-          type: integer
-          minimum: 1
+        correo:
+          type: string
+          format: email
+          description: "Correo de la persona a invitar. Debe tener cuenta en Notix."
     Comentario:
       type: object
       properties:
@@ -955,6 +1075,8 @@ components:
           type: integer
         autor_id:
           type: integer
+        autor_nombre:
+          type: string
         creado:
           type: string
           format: date-time

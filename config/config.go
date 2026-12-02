@@ -26,8 +26,10 @@ type Config struct {
 	// en redes de universidad o de operador móvil; se puede subir el día de
 	// la demostración sin tocar código).
 	RegistroLimite int
-	CORSOrigen     string // origen permitido para CORS; nunca *
-	WSOrigenDemo   string // origen extra para WebSocket en demo MCP (vacío = ninguno)
+	// Hito 3: invitaciones por minuto y por usuario autenticado.
+	InvitarLimite int
+	CORSOrigen    string // origen permitido para CORS; nunca *
+	WSOrigenDemo  string // origen extra para WebSocket en demo MCP (vacío = ninguno)
 }
 
 func Load() (Config, error) {
@@ -88,6 +90,15 @@ func Load() (Config, error) {
 		}
 	}
 
+	// Hito 3: invitaciones por minuto y por usuario autenticado (no por
+	// IP: el dueño invita a varias personas seguidas en la demostración).
+	limiteInvitar := 30
+	if v := os.Getenv("LIMITE_INVITAR_POR_MINUTO"); v != "" {
+		if limiteInvitar, err = strconv.Atoi(v); err != nil || limiteInvitar < 1 || limiteInvitar > 1000 {
+			return Config{}, fmt.Errorf("LIMITE_INVITAR_POR_MINUTO debe ser un entero de 1 a 1000, llegó %q", v)
+		}
+	}
+
 	return Config{
 		Port:           port,
 		DBHost:         envOrDefault("DB_HOST", "localhost"),
@@ -101,6 +112,7 @@ func Load() (Config, error) {
 		TiempoIA:       tiempoIA,
 		LimiteIA:       limiteIA,
 		RegistroLimite: limiteRegistro,
+		InvitarLimite:  limiteInvitar,
 		CORSOrigen:     envOrDefault("CORS_ORIGEN", "http://localhost:5173"),
 		WSOrigenDemo:   os.Getenv("WS_ORIGEN_DEMO"),
 	}, nil

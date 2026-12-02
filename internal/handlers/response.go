@@ -30,8 +30,14 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 
 func writeServiceError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, services.ErrInvalidInput):
+	case errors.Is(err, services.ErrInvalidInput),
+		errors.Is(err, services.ErrNadaQueActualizar),
+		errors.Is(err, services.ErrCuentaInexistente):
 		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: errorDetail{Code: "validation_error", Message: err.Error()}})
+	case errors.Is(err, services.ErrYaInvitado):
+		writeJSON(w, http.StatusConflict, errorBody{Error: errorDetail{Code: "ya_invitado", Message: "Esa persona ya comparte este tablero."}})
+	case errors.Is(err, services.ErrPagoEnCurso):
+		writeJSON(w, http.StatusConflict, errorBody{Error: errorDetail{Code: "pago_en_curso", Message: "El tablero tiene un pago pendiente o aprobado; no se puede borrar."}})
 	case errors.Is(err, services.ErrInvalidTransition):
 		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: errorDetail{Code: "invalid_transition", Message: "La transición solicitada no está permitida."}})
 	case errors.Is(err, services.ErrForbidden):

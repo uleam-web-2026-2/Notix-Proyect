@@ -75,6 +75,35 @@ func (r *TareaRepository) UpdateState(id uint, from, to string) error {
 	return ErrConflict
 }
 
+// Actualizar persiste los campos editables de una tarea (nunca el estado:
+// ese vive en /tareas/{id}/estado).
+func (r *TareaRepository) Actualizar(t *models.Tarea) error {
+	err := r.db.Model(&models.Tarea{}).Where("id = ?", t.ID).Updates(map[string]any{
+		"titulo":       t.Titulo,
+		"contenido":    t.Contenido,
+		"prioridad":    t.Prioridad,
+		"fecha_limite": t.FechaLimite,
+		"columna_id":   t.ColumnaID,
+	}).Error
+	if err != nil {
+		return fmt.Errorf("actualizar tarea %d: %w", t.ID, err)
+	}
+	return nil
+}
+
+// Eliminar borra la tarea con sus comentarios, en una transacción.
+func (r *TareaRepository) Eliminar(id uint) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("tarea_id = ?", id).Delete(&models.Comentario{}).Error; err != nil {
+			return fmt.Errorf("borrar comentarios de la tarea %d: %w", id, err)
+		}
+		if err := tx.Delete(&models.Tarea{}, id).Error; err != nil {
+			return fmt.Errorf("borrar tarea %d: %w", id, err)
+		}
+		return nil
+	})
+}
+
 func (r *TareaRepository) FindColumn(id uint) (models.Columna, error) {
 	var column models.Columna
 	err := r.db.Preload("Tablero").First(&column, id).Error

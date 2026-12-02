@@ -42,8 +42,8 @@ var (
 type SolicitudPago struct {
 	ID           uint
 	TableroID    uint
-	Clave        string    `gorm:"uniqueIndex"` // la clave de idempotencia
-	Monto        int       // centavos, antes del cupón
+	Clave        string `gorm:"uniqueIndex"` // la clave de idempotencia
+	Monto        int    // centavos, antes del cupón
 	Cupon        string
 	Estado       string // pendiente, aprobado o rechazado
 	MontoCobrado int    // centavos, lo que respondió pagos

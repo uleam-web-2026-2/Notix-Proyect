@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"log"
 	"net/http"
 	"time"
@@ -27,8 +28,20 @@ func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRep
 	accountRepository := repository.NewAccountRepository(db)
 	registroRepository := repository.NewRegistroRepository(db)
 	tareaService := services.NewTareaService(tareaRepository, accessRepository)
+	// El escritor de tareas (editar/mover/borrar) sale de la misma
+	// conexión que recibe el router: en pruebas es la transacción.
+	tareaService.EscritorCon(repository.NewTareaRepository(db))
 	authService := services.NewAuthService(accountRepository, cfg.JWTSecret, cfg.TokenExpiry)
 	registroService := services.NewRegistroService(registroRepository)
+
+	// Hito 3 · Fase 4: tableros, columnas, compartidos, comentarios y
+	// usuarios. Los permisos viven en los servicios (mismos RoleForBoard y
+	// Quien); los manejadores no conocen la base.
+	tableroService := services.NewTableroService(repository.NewTableroRepository(db), accessRepository)
+	columnaService := services.NewColumnaService(repository.NewColumnaRepository(db), accessRepository)
+	compartidoService := services.NewCompartidoService(repository.NewCompartidoRepository(db), accessRepository)
+	comentarioService := services.NewComentarioService(repository.NewComentarioRepository(db), tareaRepository, accessRepository)
+	usuarioService := services.NewUsuarioService(repository.NewUsuarioRepository(db))
 	avisos := transporte.NuevosAvisos(authService, cfg.CORSOrigen)
 	// Hito 3 · MCP demo: si WS_ORIGEN_DEMO está definida, acepta ese origen
 	// adicional en el WebSocket (para la página local de demostración).
@@ -43,6 +56,11 @@ func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRep
 	tareaHandler := handlers.NewTareaHandler(tareaService)
 	authHandler := handlers.NewAuthHandler(authService)
 	registroHandler := handlers.NewRegistroHandler(registroService)
+	tableroHandler := handlers.NewTableroHandler(tableroService)
+	columnaHandler := handlers.NewColumnaHandler(columnaService)
+	compartidoHandler := handlers.NewCompartidoHandler(compartidoService)
+	comentarioHandler := handlers.NewComentarioHandler(comentarioService)
+	usuarioHandler := handlers.NewUsuarioHandler(usuarioService)
 
 	mux := http.NewServeMux()
 
@@ -74,7 +92,35 @@ func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRep
 	mux.Handle("GET /tableros/{tableroID}/tareas", middleware.RequireAuth(authService, http.HandlerFunc(tareaHandler.ListByBoard)))
 	mux.Handle("GET /tareas/{id}", middleware.RequireAuth(authService, http.HandlerFunc(tareaHandler.Get)))
 	mux.Handle("POST /tareas", middleware.RequireAuth(authService, http.HandlerFunc(tareaHandler.Create)))
+	mux.Handle("PATCH /tareas/{id}", middleware.RequireAuth(authService, http.HandlerFunc(tareaHandler.Actualizar)))
+	mux.Handle("DELETE /tareas/{id}", middleware.RequireAuth(authService, http.HandlerFunc(tareaHandler.Eliminar)))
 	mux.Handle("PATCH /tareas/{id}/estado", middleware.RequireAuth(authService, http.HandlerFunc(tareaHandler.ChangeState)))
+
+	// Hito 3 · Fase 4: rutas de tableros, columnas, compartidos,
+	// comentarios y usuarios. Todas exigen sesión.
+	mux.Handle("GET /tableros", middleware.RequireAuth(authService, http.HandlerFunc(tableroHandler.Listar)))
+	mux.Handle("POST /tableros", middleware.RequireAuth(authService, http.HandlerFunc(tableroHandler.Crear)))
+	mux.Handle("GET /tableros/{id}", middleware.RequireAuth(authService, http.HandlerFunc(tableroHandler.Ver)))
+	mux.Handle("PATCH /tableros/{id}", middleware.RequireAuth(authService, http.HandlerFunc(tableroHandler.Actualizar)))
+	mux.Handle("DELETE /tableros/{id}", middleware.RequireAuth(authService, http.HandlerFunc(tableroHandler.Eliminar)))
+	mux.Handle("POST /tableros/{id}/columnas", middleware.RequireAuth(authService, http.HandlerFunc(columnaHandler.Crear)))
+	mux.Handle("PATCH /columnas/{id}", middleware.RequireAuth(authService, http.HandlerFunc(columnaHandler.Actualizar)))
+	mux.Handle("DELETE /columnas/{id}", middleware.RequireAuth(authService, http.HandlerFunc(columnaHandler.Eliminar)))
+	// Invitar: límite por usuario autenticado (30/min por defecto,
+	// LIMITE_INVITAR_POR_MINUTO), no por IP: en la demostración el dueño
+	// invita a varias personas seguidas.
+	invitar := httprate.LimitBy(cfg.InvitarLimite, time.Minute, func(r *http.Request) (string, error) {
+		if principal, ok := middleware.PrincipalFrom(r.Context()); ok {
+			return fmt.Sprint(principal.UserID), nil
+		}
+		return "anonimo", nil
+	})(http.HandlerFunc(compartidoHandler.Invitar))
+	mux.Handle("POST /tableros/{id}/compartidos", middleware.RequireAuth(authService, invitar))
+	mux.Handle("GET /tableros/{id}/compartidos", middleware.RequireAuth(authService, http.HandlerFunc(compartidoHandler.Listar)))
+	mux.Handle("DELETE /compartidos/{id}", middleware.RequireAuth(authService, http.HandlerFunc(compartidoHandler.Revocar)))
+	mux.Handle("GET /tareas/{id}/comentarios", middleware.RequireAuth(authService, http.HandlerFunc(comentarioHandler.Listar)))
+	mux.Handle("POST /tareas/{id}/comentarios", middleware.RequireAuth(authService, http.HandlerFunc(comentarioHandler.Crear)))
+	mux.Handle("GET /usuarios/{id}", middleware.RequireAuth(authService, http.HandlerFunc(usuarioHandler.Ver)))
 
 	// Hito 3: rutas de pago de tableros.
 	if svcPagos != nil {
