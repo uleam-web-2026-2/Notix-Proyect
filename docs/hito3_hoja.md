@@ -201,16 +201,38 @@ Solo el creador del registro conectado recibe su aviso; otro usuario del mismo r
 }
 ```
 
-### Consulta que supera el límite
+### Consulta que supera el límite (depth 9, rechazada con MaxDepth=8)
 
-Para demostrar el rechazo en vivo, se puede bajar el límite a 2 en el handler y ejecutar:
+Con el campo `ColumnaConTareas.tablero` (referencia hacia atrás) se puede anidar sin límite. `graph-gophers/graphql-go` cuenta cada nivel de selección. Esta consulta alcanza depth 9 y es rechazada con `errors` y `data: null`:
 
 ```graphql
-{ tareasPorColumna { columnas { tareas { id } } } }
+{
+  tareasPorColumna {
+    columnas {
+      tablero {
+        columnas {
+          tablero {
+            columnas {
+              tablero {
+                columnas {
+                  id
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
 ```
 
-Con `MaxDepth(2)` esta consulta (depth 3) produce `errors` y `data: null`.  
-Con el límite de producción (8), el schema de Notix no admite más de 4 niveles de anidamiento de negocio.
+Respuesta que devuelve el servidor:
+```json
+{"errors":[{"message":"Field \"id\" has depth 9 that exceeds max depth 8"}],"data":null}
+```
+
+La consulta de depth 8 (misma estructura pero sin el último nivel `columnas { id }`, terminando en `tablero { id }`) **sí pasa** sin errores.
 
 ---
 

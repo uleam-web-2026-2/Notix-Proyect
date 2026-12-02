@@ -27,6 +27,10 @@ type ColumnaConTareas {
   nombre: String!
   orden: Int!
   tareas: [TareaResumen!]!
+  # Referencia hacia atrás: el tablero al que pertenece esta columna.
+  # Permite construir consultas cíclicas, útiles para el cliente y necesarias
+  # para demostrar que MaxDepth rechaza consultas excesivamente anidadas.
+  tablero: TableroConColumnas!
 }
 
 # Un tablero con el conteo de tareas agrupado por prioridad.
@@ -47,4 +51,6 @@ type TareaResumen {
   titulo: String!
   estado: String!
   prioridad: String!
+  # Referencia hacia atrás: la columna a la que pertenece esta tarea.
+  columna: ColumnaConTareas!
 }

@@ -73,23 +73,27 @@ func (r *TableroConColumnasResolver) Columnas() []*ColumnaConTareasResolver {
 	var out []*ColumnaConTareasResolver
 	for _, c := range r.fila.Columnas {
 		c := c
-		out = append(out, &ColumnaConTareasResolver{cc: c})
+		out = append(out, &ColumnaConTareasResolver{cc: c, padre: r})
 	}
 	return out
 }
 
 type ColumnaConTareasResolver struct {
-	cc services.ColConTareas
+	cc    services.ColConTareas
+	padre *TableroConColumnasResolver // referencia hacia atrás para Columna.tablero
 }
 
 func (r *ColumnaConTareasResolver) ID() gql.ID     { return idStr(r.cc.Columna.ID) }
 func (r *ColumnaConTareasResolver) Nombre() string { return r.cc.Columna.Nombre }
 func (r *ColumnaConTareasResolver) Orden() int32   { return int32(r.cc.Columna.Orden) }
+// Tablero: referencia hacia atrás. Devuelve el mismo objeto padre ya cargado:
+// los datos son los mismos que ya vio el nivel superior, sin consulta extra.
+func (r *ColumnaConTareasResolver) Tablero() *TableroConColumnasResolver { return r.padre }
 func (r *ColumnaConTareasResolver) Tareas() []*TareaResumenResolver {
 	var out []*TareaResumenResolver
 	for _, t := range r.cc.Tareas {
 		t := t
-		out = append(out, &TareaResumenResolver{t: t})
+		out = append(out, &TareaResumenResolver{t: t, col: r})
 	}
 	return out
 }
@@ -117,10 +121,14 @@ func (r *GrupoPrioridadResolver) Prioridad() string { return r.g.Prioridad }
 func (r *GrupoPrioridadResolver) Total() int32      { return int32(r.g.Total) }
 
 type TareaResumenResolver struct {
-	t models.Tarea
+	t   models.Tarea
+	col *ColumnaConTareasResolver // referencia hacia atrás para Tarea.columna
 }
 
 func (r *TareaResumenResolver) ID() gql.ID         { return idStr(r.t.ID) }
-func (r *TareaResumenResolver) Titulo() string    { return r.t.Titulo }
-func (r *TareaResumenResolver) Estado() string    { return r.t.Estado }
-func (r *TareaResumenResolver) Prioridad() string { return r.t.Prioridad }
+func (r *TareaResumenResolver) Titulo() string     { return r.t.Titulo }
+func (r *TareaResumenResolver) Estado() string     { return r.t.Estado }
+func (r *TareaResumenResolver) Prioridad() string  { return r.t.Prioridad }
+// Columna: referencia hacia atrás. Devuelve la columna padre ya cargada,
+// sin consulta extra a la base.
+func (r *TareaResumenResolver) Columna() *ColumnaConTareasResolver { return r.col }
