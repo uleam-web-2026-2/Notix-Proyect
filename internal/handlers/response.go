@@ -52,6 +52,10 @@ func writeServiceError(w http.ResponseWriter, err error) {
 	}
 }
 
+func writeUnauthorizedJSON(w http.ResponseWriter) {
+	writeJSON(w, http.StatusUnauthorized, errorBody{Error: errorDetail{Code: "unauthorized", Message: "Se requiere un token Bearer válido."}})
+}
+
 func decodeJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 	decoder := json.NewDecoder(r.Body)

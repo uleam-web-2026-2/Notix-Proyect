@@ -24,6 +24,10 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &input) {
 		return
 	}
+	if strings.TrimSpace(input.Correo) == "" || input.Clave == "" {
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: errorDetail{Code: "validation_error", Message: "El correo y la clave son obligatorios."}})
+		return
+	}
 	result, err := h.auth.Login(strings.TrimSpace(input.Correo), input.Clave)
 	if errors.Is(err, services.ErrInvalidCredentials) {
 		writeJSON(w, http.StatusUnauthorized, errorBody{Error: errorDetail{Code: "invalid_credentials", Message: "Correo o clave incorrectos."}})

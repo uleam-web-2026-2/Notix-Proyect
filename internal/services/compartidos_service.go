@@ -77,6 +77,10 @@ func (s *CompartidoService) Invitar(userID, tableroID uint, correo string) (mode
 		}
 		return models.TableroCompartido{}, err
 	}
+	// No se puede invitar a uno mismo: el dueño ya es propietario.
+	if invitadoID == userID {
+		return models.TableroCompartido{}, fmt.Errorf("%w: no puedes invitarte a ti mismo", ErrInvalidInput)
+	}
 	ya, err := s.compartidos.YaInvitado(tableroID, invitadoID)
 	if err != nil {
 		return models.TableroCompartido{}, err
