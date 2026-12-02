@@ -70,7 +70,9 @@ export default function TablerosPage() {
       <nav style={{ background: '#2563eb', color: 'white', padding: '0 1.5rem', height: '56px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <span style={{ fontWeight: 700, fontSize: '1.25rem' }}>Notix</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <Link to="/reportes" style={{ color: 'white', fontSize: '0.875rem' }}>Reportes</Link>
+          {usuario?.rol === 'propietario' && (
+            <Link to="/reportes" style={{ color: 'white', fontSize: '0.875rem' }}>Reportes</Link>
+          )}
           <Link to="/perfil" style={{ color: 'white', fontSize: '0.875rem' }}>{usuario?.nombre}</Link>
           <button onClick={cerrarSesion} style={{ background: 'rgba(255,255,255,0.15)', color: 'white', border: 'none', borderRadius: '6px', padding: '0.375rem 0.75rem', cursor: 'pointer', fontSize: '0.875rem' }}>Salir</button>
         </div>

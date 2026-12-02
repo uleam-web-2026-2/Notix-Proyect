@@ -28,6 +28,19 @@
 a { color: var(--color-primario); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
+/* Transiciones suaves en botones y tarjetas (estética Notix) */
+button, a, .tarjeta, input, textarea {
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+}
+
+button:active:not(:disabled) { transform: scale(0.98); }
+
+/* Scrollbar discreta en el tablero */
+::-webkit-scrollbar { height: 10px; width: 10px; }
+::-webkit-scrollbar-track { background: rgba(0,0,0,0.05); }
+::-webkit-scrollbar-thumb { background: rgba(100,116,139,0.4); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(100,116,139,0.6); }
+
 button, input, select, textarea {
   font-family: inherit;
   font-size: 1rem;

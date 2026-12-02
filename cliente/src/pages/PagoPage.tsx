@@ -5,6 +5,7 @@ import { getTablero } from '@/api/tableros'
 import { pagar, getPago } from '@/api/pagos'
 import { ApiError } from '@/api/client'
 import { useWebSocket } from '@/hooks/useWebSocket'
+import { obtenerRef } from '@/store/llegada'
 import type { AvisoWS } from '@/types/api'
 
 // Tarjetas de demo (el formulario dice «Pago de prueba»).
@@ -15,8 +16,10 @@ export default function PagoPage() {
   const { id } = useParams<{ id: string }>()
   const tableroId = Number(id)
   const qc = useQueryClient()
+  // Si hay ref guardado (llegó por el enlace), el cupón se prellena.
+  // El ref no se muestra; solo actúa como señal.
   const [tarjeta, setTarjeta] = useState('')
-  const [cupon, setCupon] = useState('')
+  const [cupon, setCupon] = useState(obtenerRef() ? 'BIENVENIDA10' : '')
   const [mensaje, setMensaje] = useState('')
   const [aviso, setAviso] = useState('')
 
