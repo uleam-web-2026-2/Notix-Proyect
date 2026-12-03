@@ -9,24 +9,30 @@
     label { display: block; margin: 8px 0 4px; color: #aaa; font-size: 13px; }
     input { width: 100%; padding: 8px; background: #1e1e1e; border: 1px solid #333; color: #fff; border-radius: 4px; box-sizing: border-box; }
     button { margin: 6px 4px 6px 0; padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; }
-    #btnConectar  { background: #2a7fff; color: #fff; }
+    #btnConectar    { background: #2a7fff; color: #fff; }
     #btnDesconectar { background: #555; color: #fff; }
     #estado { margin: 12px 0; padding: 8px; border-radius: 4px; font-weight: bold; }
     .conectado    { background: #1a3a1a; color: #4caf50; }
     .desconectado { background: #3a1a1a; color: #f44336; }
     .esperando    { background: #1a2a3a; color: #7c9fff; }
     #mensajes { background: #1e1e1e; border: 1px solid #333; border-radius: 4px; padding: 12px; min-height: 200px; max-height: 400px; overflow-y: auto; margin-top: 12px; }
-    .msg-aviso    { color: #4caf50; margin: 4px 0; }
-    .msg-sistema  { color: #888;    margin: 4px 0; }
-    .msg-error    { color: #f44336; margin: 4px 0; }
+    .msg-aviso   { color: #4caf50; margin: 4px 0; }
+    .msg-sistema { color: #888;    margin: 4px 0; }
+    .msg-error   { color: #f44336; margin: 4px 0; }
     p.instruccion { color: #aaa; font-size: 13px; line-height: 1.6; }
+    .aviso-importante { background: #2a2a00; border: 1px solid #666; border-radius: 4px; padding: 10px; margin: 12px 0; color: #ffcc00; font-size: 13px; }
   </style>
 </head>
 <body>
   <h2>Notix · Demo WebSocket — aviso por MCP</h2>
 
+  <div class="aviso-importante">
+    ⚠️ Esta página debe abrirse desde <strong>http://localhost:5173</strong> — no desde el escritorio.<br>
+    Si ves este mensaje en el navegador con la URL correcta, todo está bien.
+  </div>
+
   <p class="instruccion">
-    1. Pega el token de la propietaria (lo sacas con POST /login).<br>
+    1. Pega el token de la propietaria (lo sacas con POST /login en PowerShell).<br>
     2. Haz clic en <strong>Conectar</strong>.<br>
     3. Cuando diga "Conectado", pide a Claude que mueva una tarea.<br>
     4. El aviso llega aquí en verde.
@@ -44,7 +50,6 @@
   </div>
 
   <div id="estado" class="esperando">⏳ Sin conectar</div>
-
   <div id="mensajes"></div>
 
   <script>
@@ -68,22 +73,17 @@
     document.getElementById('btnConectar').addEventListener('click', () => {
       const token  = document.getElementById('token').value.trim();
       const apiUrl = document.getElementById('apiUrl').value.trim();
-
       if (!token) { alert('Pega primero el token.'); return; }
-
       const url = apiUrl + '?token=' + token;
       log('Conectando a ' + apiUrl + '...', 'msg-sistema');
       setEstado('⏳ Conectando...', 'esperando');
-
       ws = new WebSocket(url);
-
       ws.onopen = () => {
         setEstado('✅ Conectado — esperando avisos de Notix', 'conectado');
         log('Conexión establecida. Ahora pide a Claude que mueva una tarea.', 'msg-sistema');
         document.getElementById('btnConectar').disabled = true;
         document.getElementById('btnDesconectar').disabled = false;
       };
-
       ws.onmessage = (e) => {
         try {
           const aviso = JSON.parse(e.data);
@@ -92,12 +92,10 @@
           log('Mensaje: ' + e.data, 'msg-aviso');
         }
       };
-
       ws.onerror = () => {
-        setEstado('❌ Error de conexión', 'desconectado');
-        log('Error en la conexión WebSocket.', 'msg-error');
+        setEstado('❌ Error de conexión (código 1006 = origen rechazado)', 'desconectado');
+        log('Error. Asegúrate de abrir esta página desde http://localhost:5173', 'msg-error');
       };
-
       ws.onclose = (e) => {
         setEstado('🔴 Desconectado (código ' + e.code + ')', 'desconectado');
         log('Conexión cerrada. Código: ' + e.code, 'msg-sistema');

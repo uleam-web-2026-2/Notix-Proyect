@@ -45,6 +45,7 @@ func NuevosAvisos(autenticador Autenticador, origen string) *Avisos {
 
 // AgregarOrigen permite un origen adicional para el WebSocket.
 // Se usa en la demo MCP para aceptar la página local de demostración.
+// Si extra es "*", acepta cualquier origen (solo para demo, nunca en prod sin token).
 func (a *Avisos) AgregarOrigen(extra string) {
 	if extra != "" && extra != a.origen {
 		a.origenes = append(a.origenes, extra)
