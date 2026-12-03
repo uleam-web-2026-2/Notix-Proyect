@@ -34,6 +34,7 @@ func (h *TableroHandler) Listar(w http.ResponseWriter, r *http.Request) {
 	}
 	tableros, err := h.tableros.Listar(principal.UserID)
 	if err != nil {
+		slog.Error("listar tableros", "ruta", r.URL.Path, "error", err)
 		writeServiceError(w, err)
 		return
 	}
