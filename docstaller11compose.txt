@@ -1,0 +1,2 @@
+NAME                       IMAGE                COMMAND                  SERVICE    CREATED          STATUS                    PORTS
+notix-backend-postgres-1   postgres:17-alpine   "docker-entrypoint.s…"   postgres   18 seconds ago   Up 17 seconds (healthy)   5432/tcp
