@@ -67,7 +67,23 @@ npm run palabras   # busca palabras prohibidas en los textos de la interfaz
 - El valor de `?ref=` no se muestra; solo guarda la llegada y prellena el cupón.
 - Cada pantalla tiene sus tres momentos: cargando, sin datos y error.
 
-## Antes de publicar
+## Enlace de referido (cupón automático)
+
+Cualquier URL con `?ref=` activa el cupón `BIENVENIDA10` al llegar:
+
+```
+https://notix-mycd.onrender.com/?ref=tiktok
+https://notix-mycd.onrender.com/?ref=instagram
+https://notix-mycd.onrender.com/?ref=correo
+```
+
+El valor después de `ref=` identifica la fuente (máximo 40 caracteres,
+minúsculas, números, guiones). **No se muestra en pantalla.** Solo guarda
+la fecha de llegada (`llegada_en`) y se envía al registrarse.
+
+El cupón `BIENVENIDA10` aparece visible con `data-cupon="BIENVENIDA10"` en la
+página de bienvenida, y se prellena automáticamente en el campo de cupón de la
+pantalla de pago.
 
 1. Reemplaza `PENDIENTE_URL_ABSOLUTA_DE_LA_IMAGEN` en `index.html` con la URL real de la imagen Open Graph.
 2. Pega el token de Cloudflare Web Analytics en el script del `index.html` y descomenta la línea.

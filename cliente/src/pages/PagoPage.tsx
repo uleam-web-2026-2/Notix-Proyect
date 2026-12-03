@@ -21,7 +21,7 @@ export default function PagoPage() {
   const [tarjeta, setTarjeta] = useState('')
   const [cupon, setCupon] = useState(obtenerRef() ? 'BIENVENIDA10' : '')
   const [mensaje, setMensaje] = useState('')
-  const [aviso, setAviso] = useState('')
+  const [aviso, setAviso] = useState<'pago_aprobado' | 'pago_rechazado' | ''>('')
 
   const { data: tablero } = useQuery({ queryKey: ['tablero', tableroId], queryFn: () => getTablero(tableroId) })
   const { data: pagoActual, isError: sinPagos } = useQuery({
@@ -36,7 +36,13 @@ export default function PagoPage() {
       if (a.id === tableroId && (a.tipo === 'pago_aprobado' || a.tipo === 'pago_rechazado')) {
         qc.invalidateQueries({ queryKey: ['pago', tableroId] })
         qc.invalidateQueries({ queryKey: ['tablero', tableroId] })
-        setAviso(a.tipo === 'pago_aprobado' ? '✅ ¡Pago aprobado! Tu tablero ahora es Pro.' : '❌ Pago rechazado. Verifica la tarjeta.')
+        if (a.tipo === 'pago_aprobado') {
+          // Los montos se cargan en pagoActual tras la invalidación; el aviso
+          // se actualiza cuando el query se resuelve (ver efecto en renderizado).
+          setAviso('pago_aprobado')
+        } else {
+          setAviso('pago_rechazado')
+        }
       }
     },
   })
@@ -72,8 +78,22 @@ export default function PagoPage() {
         <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '1.5rem' }}>Pago de tablero</h1>
 
         {aviso && (
-          <div role="status" style={{ padding: '0.75rem', borderRadius: '8px', marginBottom: '1rem', background: aviso.startsWith('✅') ? '#f0fdf4' : '#fef2f2', border: `1px solid ${aviso.startsWith('✅') ? '#86efac' : '#fca5a5'}`, color: aviso.startsWith('✅') ? '#15803d' : '#b91c1c' }}>
-            {aviso}
+          <div role="status" style={{ padding: '0.75rem', borderRadius: '8px', marginBottom: '1rem', background: aviso === 'pago_aprobado' ? '#f0fdf4' : '#fef2f2', border: `1px solid ${aviso === 'pago_aprobado' ? '#86efac' : '#fca5a5'}`, color: aviso === 'pago_aprobado' ? '#15803d' : '#b91c1c' }}>
+            {aviso === 'pago_aprobado' ? (
+              <>
+                <p style={{ margin: '0 0 0.25rem' }}>✅ ¡Pago aprobado! Tu tablero ahora es Pro.</p>
+                {pagoActual && (
+                  <p style={{ margin: 0, fontSize: '0.85rem' }}>
+                    Precio: {pagoActual.monto} centavos
+                    {pagoActual.cupon && ` · Cupón: ${pagoActual.cupon}`}
+                    {pagoActual.monto !== pagoActual.monto_cobrado && ` · Descuento: ${pagoActual.monto - pagoActual.monto_cobrado} centavos`}
+                    {` · Cobrado: ${pagoActual.monto_cobrado} centavos`}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p style={{ margin: 0 }}>❌ Pago rechazado. Verifica la tarjeta.</p>
+            )}
           </div>
         )}
 

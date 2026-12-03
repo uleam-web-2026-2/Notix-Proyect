@@ -14,13 +14,14 @@ export default function BienvenidaPage() {
           Gestiona tus proyectos con tableros Kanban. Colabora con tu equipo en tiempo real.
         </p>
 
-        {/* data-cupon: visible cuando hay ?ref= (criterio de embudo) */}
+        {/* data-cupon: visible cuando hay ?ref= (criterio de embudo).
+            Siempre muestra BIENVENIDA10; el valor de ref no se expone. */}
         {ref && (
           <div
-            data-cupon={ref}
+            data-cupon="BIENVENIDA10"
             style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '0.75rem 1rem', marginBottom: '1.5rem', color: '#1e40af', fontSize: '0.9rem' }}
           >
-            🎁 Llegaste con un enlace especial. ¡Usa el código <strong>{ref.toUpperCase()}</strong> al pagar para obtener tu descuento!
+            🎁 Llegaste con un enlace especial. ¡Usa el código <strong>BIENVENIDA10</strong> al pagar para obtener tu descuento!
           </div>
         )}
 
