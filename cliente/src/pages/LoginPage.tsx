@@ -61,6 +61,11 @@ export default function LoginPage() {
             style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', padding: '0.75rem', fontWeight: 600, opacity: cargando ? 0.6 : 1 }}>
             {cargando ? 'Iniciando sesión…' : 'Iniciar sesión'}
           </button>
+          {cargando && (
+            <p style={{ fontSize: '0.78rem', color: '#64748b', textAlign: 'center', margin: 0 }}>
+              Estamos conectando con el servidor, puede tardar un momento.
+            </p>
+          )}
         </form>
 
         <p style={{ marginTop: '1.5rem', textAlign: 'center', fontSize: '0.875rem', color: '#64748b' }}>

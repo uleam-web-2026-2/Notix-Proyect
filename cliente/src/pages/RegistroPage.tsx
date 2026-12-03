@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { registro } from '@/api/auth'
-import { login } from '@/api/auth'
-import { guardarSesion } from '@/store/auth'
 import { obtenerLlegada } from '@/store/llegada'
 import { ApiError } from '@/api/client'
 
@@ -29,7 +27,8 @@ export default function RegistroPage() {
     setCargando(true)
     setError('')
     try {
-      // POST /registro no devuelve token; el cliente llama después a /login.
+      // POST /registro no devuelve token; redirige a /login para que el
+      // usuario inicie sesión (único emisor de token).
       await registro({
         nombre: nombre.trim(),
         correo: correo.trim(),
@@ -37,10 +36,7 @@ export default function RegistroPage() {
         acepta_contacto: aceptaContacto,
         ...(llegada ? { ref: llegada.ref, llegada_en: llegada.llegada_en } : {}),
       })
-      // Iniciar sesión automáticamente tras el registro.
-      const sesion = await login({ correo: correo.trim(), clave })
-      guardarSesion(sesion.token, sesion.usuario)
-      navegar('/tableros')
+      navegar('/login')
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 409) setError('Ese correo ya tiene una cuenta. Inicia sesión.')
@@ -100,6 +96,11 @@ export default function RegistroPage() {
             style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', padding: '0.75rem', fontWeight: 600, opacity: cargando ? 0.6 : 1 }}>
             {cargando ? 'Creando tu cuenta…' : 'Crear cuenta'}
           </button>
+          {cargando && (
+            <p style={{ fontSize: '0.78rem', color: '#64748b', textAlign: 'center', margin: 0 }}>
+              Estamos conectando con el servidor, puede tardar un momento.
+            </p>
+          )}
         </form>
 
         <p style={{ marginTop: '1.5rem', textAlign: 'center', fontSize: '0.875rem', color: '#64748b' }}>
