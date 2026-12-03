@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { registrarLlegadaSiHayRef } from '@/store/llegada'
+import { ApiError } from '@/api/client'
 
 import BienvenidaPage from '@/pages/BienvenidaPage'
 import LoginPage from '@/pages/LoginPage'
@@ -24,7 +25,11 @@ registrarLlegadaSiHayRef()
 const qc = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 1,
+      // Sin reintentos para errores 4xx; un reintento para 5xx o error de red.
+      retry: (failureCount, error) => {
+        if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false
+        return failureCount < 1
+      },
       staleTime: 30_000,
     },
   },

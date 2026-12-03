@@ -22,7 +22,7 @@ export default function TablerosPage() {
   const [descripcion, setDescripcion] = useState('')
   const [errorForm, setErrorForm] = useState('')
 
-  const { data: tableros, isLoading, isError } = useQuery({
+  const { data: tableros, isLoading, isError, refetch } = useQuery({
     queryKey: ['tableros'],
     queryFn: listarTableros,
   })
@@ -87,7 +87,14 @@ export default function TablerosPage() {
         </div>
 
         {isLoading && <p style={{ color: '#64748b' }}>Cargando tableros…</p>}
-        {isError && <p role="alert" style={{ color: '#b91c1c' }}>No se pudieron cargar los tableros.</p>}
+        {isError && (
+          <div role="alert" style={{ background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: '8px', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem', maxWidth: '480px' }}>
+            <p style={{ color: '#b91c1c', margin: 0 }}>No pudimos conectar con el servidor. Inténtalo de nuevo en unos minutos.</p>
+            <button onClick={() => refetch()} style={{ alignSelf: 'flex-start', background: '#2563eb', color: 'white', border: 'none', borderRadius: '6px', padding: '0.5rem 1rem', cursor: 'pointer', fontWeight: 600, fontSize: '0.875rem' }}>
+              Reintentar
+            </button>
+          </div>
+        )}
         {!isLoading && !isError && tableros?.length === 0 && (
           <p style={{ color: '#64748b' }}>Aún no tienes tableros. Crea el primero.</p>
         )}
