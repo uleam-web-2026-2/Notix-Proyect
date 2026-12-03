@@ -84,7 +84,7 @@ export default function TableroPage() {
   const usuario = obtenerUsuario()
 
   const [errorPagina, setErrorPagina] = useState('')
-  const [avisoWS, setAvisoWS] = useState('')
+  const [avisoWS, setAvisoWS] = useState<'pago_aprobado' | 'pago_rechazado' | ''>('')
   const [modalTarea, setModalTarea] = useState<null | { tipo: 'crear'; columnaId: number } | { tipo: 'editar'; tarea: Tarea }>(null)
   const [modalColumna, setModalColumna] = useState<null | 'crear' | { tipo: 'editar'; id: number; nombre: string } | { tipo: 'eliminar'; id: number }>(null)
   const [inputNombre, setInputNombre] = useState('')
@@ -100,8 +100,8 @@ export default function TableroPage() {
       if (a.id === tableroId) {
         qc.invalidateQueries({ queryKey: ['tareas', tableroId] })
         qc.invalidateQueries({ queryKey: ['tablero', tableroId] })
-        if (a.tipo === 'pago_aprobado') setAvisoWS('✅ ¡Pago aprobado! El tablero ahora es Pro.')
-        else if (a.tipo === 'pago_rechazado') setAvisoWS('❌ El pago fue rechazado.')
+        if (a.tipo === 'pago_aprobado') setAvisoWS('pago_aprobado')
+        else if (a.tipo === 'pago_rechazado') setAvisoWS('pago_rechazado')
       } else if (a.tipo === 'estado_cambiado') {
         // Puede ser una tarea de este tablero aunque el id sea de la tarea.
         qc.invalidateQueries({ queryKey: ['tareas', tableroId] })
@@ -229,6 +229,12 @@ export default function TableroPage() {
           </Link>
         )}
         {esDueno && (
+          <button onClick={() => { setMostrarAsistente(true); setModalTarea(null); setInputTitulo(''); setInputContenido(''); setErrorModal('') }}
+            style={{ background: 'linear-gradient(135deg, #7c3aed, #2563eb)', color: 'white', border: 'none', borderRadius: '6px', padding: '0.375rem 0.875rem', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 600 }}>
+            ✨ Crear tarea con IA
+          </button>
+        )}
+        {esDueno && (
           <button onClick={() => { setInputNombre(''); setErrorModal(''); setModalColumna('crear') }}
             style={{ marginLeft: 'auto', background: 'rgba(255,255,255,0.15)', color: 'white', border: '1px solid rgba(255,255,255,0.3)', borderRadius: '6px', padding: '0.375rem 0.75rem', cursor: 'pointer', fontSize: '0.875rem' }}>
             + Columna
@@ -250,9 +256,40 @@ export default function TableroPage() {
       )}
 
       {avisoWS && (
-        <div role="status" style={{ background: avisoWS.startsWith('✅') ? '#f0fdf4' : '#fef2f2', color: avisoWS.startsWith('✅') ? '#15803d' : '#b91c1c', padding: '0.75rem 1.5rem', fontSize: '0.875rem' }}>
-          {avisoWS} <span style={{ fontSize: '0.75rem', color: '#94a3b8', marginLeft: '0.5rem' }}>(sin recargar)</span>
+        <div role="status" style={{ background: avisoWS === 'pago_aprobado' ? '#f0fdf4' : '#fef2f2', color: avisoWS === 'pago_aprobado' ? '#15803d' : '#b91c1c', padding: '0.75rem 1.5rem', fontSize: '0.875rem' }}>
+          {avisoWS === 'pago_aprobado' ? '✅ ¡Pago aprobado! El tablero ahora es Pro.' : '❌ El pago fue rechazado.'}
+          {' '}<span style={{ fontSize: '0.75rem', color: '#94a3b8', marginLeft: '0.5rem' }}>(sin recargar)</span>
           <button onClick={() => setAvisoWS('')} style={{ marginLeft: '1rem', background: 'none', border: 'none', cursor: 'pointer' }}>✕</button>
+        </div>
+      )}
+
+      {/* Panel asistente IA desde la barra — sin necesidad de abrir un modal */}
+      {mostrarAsistente && !modalTarea && (
+        <div style={{ background: 'rgba(0,0,0,0.5)', position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }}>
+          <div style={{ background: 'white', borderRadius: '12px', padding: '1.5rem', width: '100%', maxWidth: '420px' }}>
+            <h2 style={{ fontWeight: 700, marginBottom: '1rem' }}>✨ Crear tarea con IA</h2>
+            {columnas.length === 0 && (
+              <p style={{ color: '#64748b', fontSize: '0.875rem', marginBottom: '0.75rem' }}>Crea al menos una columna antes de usar el asistente.</p>
+            )}
+            {columnas.length > 0 && (
+              <AsistentePanel
+                onSugerencia={(s: SugerenciaIA) => {
+                  const colId = s.columna_id && columnas.some(c => c.id === s.columna_id)
+                    ? s.columna_id
+                    : columnas[0].id
+                  setInputTitulo(s.titulo)
+                  setInputContenido(s.contenido)
+                  setMostrarAsistente(false)
+                  setErrorModal('')
+                  setModalTarea({ tipo: 'crear', columnaId: colId })
+                }}
+                onCerrar={() => { setMostrarAsistente(false) }}
+              />
+            )}
+            {columnas.length === 0 && (
+              <button onClick={() => { setMostrarAsistente(false) }} style={{ background: 'none', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 1rem', cursor: 'pointer' }}>Cerrar</button>
+            )}
+          </div>
         </div>
       )}
 
