@@ -30,7 +30,7 @@ export default function TablerosPage() {
   const crear = useMutation({
     mutationFn: () => crearTablero({ titulo: titulo.trim(), descripcion: descripcion.trim() }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['tableros'] }); setModal(null); setTitulo(''); setDescripcion('') },
-    onError: (err) => setErrorForm(err instanceof ApiError ? err.message : 'No se pudo crear el tablero.'),
+    onError: (err) => setErrorForm(err instanceof ApiError ? err.message : 'No se pudo crear el tablero. Inténtalo de nuevo.'),
   })
 
   const editar = useMutation({
