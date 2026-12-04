@@ -26,9 +26,10 @@ export default function LoginPage() {
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 429) setError('Demasiados intentos seguidos. Espera un momento e inténtalo de nuevo.')
-        else setError('Correo o clave incorrectos.')
+        else if (err.status === 401) setError('Correo o clave incorrectos.')
+        else setError('No pudimos conectar con el servidor. Inténtalo de nuevo en unos minutos.')
       } else {
-        setError('No se pudo conectar con el servidor. Verifica tu conexión.')
+        setError('No pudimos conectar con el servidor. Inténtalo de nuevo en unos minutos.')
       }
     } finally {
       setCargando(false)
