@@ -75,6 +75,26 @@ func (r *TareaRepository) UpdateState(id uint, from, to string) error {
 	return ErrConflict
 }
 
+func (r *TareaRepository) UpdateStateAndColumn(id uint, from, to string, columnID uint) error {
+	result := r.db.Model(&models.Tarea{}).
+		Where("id = ? AND estado = ?", id, from).
+		Updates(map[string]any{"estado": to, "columna_id": columnID})
+	if result.Error != nil {
+		return fmt.Errorf("update task %d state and column: %w", id, result.Error)
+	}
+	if result.RowsAffected > 0 {
+		return nil
+	}
+	var exists bool
+	if err := r.db.Model(&models.Tarea{}).Select("count(*) > 0").Where("id = ?", id).Scan(&exists).Error; err != nil {
+		return fmt.Errorf("check task %d after concurrent update: %w", id, err)
+	}
+	if !exists {
+		return ErrNotFound
+	}
+	return ErrConflict
+}
+
 // Actualizar persiste los campos editables de una tarea (nunca el estado:
 // ese vive en /tareas/{id}/estado).
 func (r *TareaRepository) Actualizar(t *models.Tarea) error {

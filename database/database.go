@@ -127,7 +127,7 @@ func GrantAPIPrivileges(db *gorm.DB, apiUser string) error {
 		`GRANT INSERT, UPDATE, DELETE ON TABLE tareas TO ` + role,
 		`GRANT USAGE, SELECT ON SEQUENCE tareas_id_seq TO ` + role,
 		// Hito 3: solicitudes de pago y cola.
-		`GRANT SELECT, INSERT, UPDATE ON TABLE solicitudes_pago TO ` + role,
+		`GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE solicitudes_pago TO ` + role,
 		`GRANT USAGE, SELECT ON SEQUENCE solicitudes_pago_id_seq TO ` + role,
 		`GRANT USAGE ON SCHEMA cola TO ` + role,
 		`GRANT SELECT, INSERT, UPDATE ON TABLE cola.mensajes TO ` + role,

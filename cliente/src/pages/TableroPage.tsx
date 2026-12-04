@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   DndContext, type DragEndEvent, closestCenter,
-  PointerSensor, useSensor, useSensors,
+  PointerSensor, useSensor, useSensors, useDroppable,
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -31,6 +31,15 @@ function etiquetaPrioridad(p: string) {
   return '🟢'
 }
 
+function ColumnaDroppable({ id, children }: { id: number; children: ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `columna-${id}` })
+  return (
+    <div ref={setNodeRef} style={{ background: isOver ? '#dbeafe' : '#f1f5f9', borderRadius: '12px', width: '280px', flexShrink: 0, padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+      {children}
+    </div>
+  )
+}
+
 function TarjetaTarea({ tarea, esDueno, onEdit, onDelete, onEstado, onComentarios }: {
   tarea: Tarea
   esDueno: boolean
@@ -42,7 +51,7 @@ function TarjetaTarea({ tarea, esDueno, onEdit, onDelete, onEstado, onComentario
   const usuario = obtenerUsuario()
   const puedeEditar = esDueno || tarea.creador_id === usuario?.id
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: tarea.id,
+    id: `tarea-${tarea.id}`,
     disabled: !puedeEditar,
   })
   const style = {
@@ -165,7 +174,7 @@ export default function TableroPage() {
   })
 
   const cambiarEstado = useMutation({
-    mutationFn: ({ id, estado }: { id: number; estado: EstadoTarea }) => cambiarEstadoTarea(id, { estado }),
+    mutationFn: ({ id, estado, columnaId }: { id: number; estado: EstadoTarea; columnaId: number }) => cambiarEstadoTarea(id, { estado, columna_id: columnaId }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['tareas', tableroId] }),
     onError: (err) => {
       if (err instanceof ApiError && err.status === 403)
@@ -205,14 +214,24 @@ export default function TableroPage() {
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event
     if (!over || active.id === over.id) return
-    // over.id puede ser un columna_id o una tarea_id.
-    // La estrategia es: si over.id corresponde a una columna, mover ahí.
-    const colIds = new Set(columnas.map(c => c.id))
-    const targetColId = colIds.has(Number(over.id))
-      ? Number(over.id)
-      : todasLasTareas?.find(t => t.id === Number(over.id))?.columna_id
-    if (!targetColId) return
-    mover.mutate({ tareaId: Number(active.id), columnaId: targetColId })
+    const activeId = String(active.id)
+    const overId = String(over.id)
+    if (!activeId.startsWith('tarea-')) return
+    const tareaId = Number(activeId.slice('tarea-'.length))
+    const targetColId = overId.startsWith('columna-')
+      ? Number(overId.slice('columna-'.length))
+      : overId.startsWith('tarea-')
+        ? todasLasTareas?.find(t => t.id === Number(overId.slice('tarea-'.length)))?.columna_id
+        : undefined
+    if (!targetColId || todasLasTareas?.find(t => t.id === tareaId)?.columna_id === targetColId) return
+    mover.mutate({ tareaId, columnaId: targetColId })
+  }
+
+  function columnaParaEstado(estado: EstadoTarea) {
+    const ordenadas = [...columnas].sort((a, b) => a.orden - b.orden)
+    if (ordenadas.length === 0) return undefined
+    const indice = estado === 'pendiente' ? 0 : estado === 'en_proceso' ? 1 : 2
+    return ordenadas[Math.min(indice, ordenadas.length - 1)]?.id
   }
 
   if (cargandoTablero) return <div style={{ padding: '2rem', color: '#64748b' }}>Cargando tablero…</div>
@@ -307,7 +326,7 @@ export default function TableroPage() {
           {columnas.map(col => {
             const tareasCol = (todasLasTareas ?? []).filter(t => t.columna_id === col.id)
             return (
-              <div key={col.id} style={{ background: '#f1f5f9', borderRadius: '12px', width: '280px', flexShrink: 0, padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <ColumnaDroppable key={col.id} id={col.id}>
                 <div style={{ display: 'flex', alignItems: 'center', marginBottom: '0.25rem' }}>
                   <span style={{ fontWeight: 600, fontSize: '0.9rem', flex: 1 }}>{col.nombre}</span>
                   {esDueno && (
@@ -317,12 +336,15 @@ export default function TableroPage() {
                     </div>
                   )}
                 </div>
-                <SortableContext items={tareasCol.map(t => t.id)} strategy={verticalListSortingStrategy}>
+                <SortableContext items={tareasCol.map(t => `tarea-${t.id}`)} strategy={verticalListSortingStrategy}>
                   {tareasCol.map(t => (
                     <TarjetaTarea key={t.id} tarea={t} esDueno={esDueno ?? false}
                       onEdit={(t) => { setInputTitulo(t.titulo); setInputContenido(t.contenido ?? ''); setErrorModal(''); setModalTarea({ tipo: 'editar', tarea: t }) }}
                       onDelete={(t) => eliminarT.mutate(t.id)}
-                      onEstado={(t, e) => cambiarEstado.mutate({ id: t.id, estado: e })}
+                      onEstado={(t, e) => {
+                        const columnaId = columnaParaEstado(e)
+                        if (columnaId) cambiarEstado.mutate({ id: t.id, estado: e, columnaId })
+                      }}
                       onComentarios={(t) => setTareaComentarios(t.id)}
                     />
                   ))}
@@ -331,7 +353,7 @@ export default function TableroPage() {
                   style={{ background: 'rgba(0,0,0,0.05)', border: '1px dashed #94a3b8', borderRadius: '6px', padding: '0.5rem', cursor: 'pointer', color: '#64748b', fontSize: '0.875rem' }}>
                   + Añadir tarea
                 </button>
-              </div>
+              </ColumnaDroppable>
             )
           })}
         </div>
@@ -358,10 +380,16 @@ export default function TableroPage() {
                 onCerrar={() => setMostrarAsistente(false)}
               />
             )}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            <form onSubmit={e => {
+              e.preventDefault()
+              const titulo = inputTitulo.trim()
+              if (!titulo) { setErrorModal('El título es obligatorio.'); return }
+              if (modalTarea.tipo === 'crear') crearT.mutate({ titulo, columnaId: modalTarea.columnaId })
+              else editarT.mutate({ id: modalTarea.tarea.id, datos: { titulo, contenido: inputContenido } })
+            }} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Título *</label>
-                <input value={inputTitulo} onChange={e => setInputTitulo(e.target.value)} maxLength={150}
+                <input value={inputTitulo} onChange={e => setInputTitulo(e.target.value)} maxLength={150} required
                   style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem' }} />
               </div>
               <div>
@@ -394,18 +422,13 @@ export default function TableroPage() {
               )}
               <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
                 <button onClick={() => setModalTarea(null)} style={{ background: 'none', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 1rem', cursor: 'pointer' }}>Cancelar</button>
-                <button
-                  onClick={() => {
-                    if (!inputTitulo.trim()) { setErrorModal('El título es obligatorio.'); return }
-                    if (modalTarea.tipo === 'crear') crearT.mutate({ titulo: inputTitulo.trim(), columnaId: modalTarea.columnaId })
-                    else editarT.mutate({ id: modalTarea.tarea.id, datos: { titulo: inputTitulo.trim(), contenido: inputContenido } })
-                  }}
+                <button type="submit"
                   disabled={crearT.isPending || editarT.isPending}
                   style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '6px', padding: '0.5rem 1rem', cursor: 'pointer', fontWeight: 600 }}>
                   {crearT.isPending || editarT.isPending ? 'Guardando…' : 'Guardar'}
                 </button>
               </div>
-            </div>
+            </form>
           </div>
         </div>
       )}

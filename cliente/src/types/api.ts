@@ -130,6 +130,7 @@ export interface TareaUpdate {
 
 export interface CambiarEstadoRequest {
   estado: EstadoTarea
+  columna_id?: number
 }
 
 // ── Compartidos ────────────────────────────────────────────────────────────

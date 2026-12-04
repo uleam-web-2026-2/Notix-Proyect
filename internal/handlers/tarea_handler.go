@@ -97,9 +97,9 @@ func (h *TareaHandler) ChangeState(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, errorBody{Error: errorDetail{Code: "unauthorized", Message: "Se requiere iniciar sesión."}})
 		return
 	}
-	task, err := h.tasks.MoverParaQuien(
+	task, err := h.tasks.CambiarEstadoYColumnaParaQuien(
 		services.Quien{ID: principal.UserID, Nombre: principal.Role},
-		taskID, strings.TrimSpace(input.Estado),
+		taskID, strings.TrimSpace(input.Estado), input.ColumnaID,
 	)
 	if err != nil {
 		writeServiceError(w, err)

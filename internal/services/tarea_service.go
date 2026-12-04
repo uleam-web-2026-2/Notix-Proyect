@@ -122,6 +122,12 @@ func (s *TareaService) Create(userID, columnID uint, title, content, prioridad s
 }
 
 func (s *TareaService) ChangeState(userID, taskID uint, target string) (models.Tarea, error) {
+	return s.ChangeStateAndColumn(userID, taskID, target, nil)
+}
+
+// ChangeStateAndColumn valida el cambio de estado y, si se indica, mueve la
+// tarea a una columna del mismo tablero en una sola operación de persistencia.
+func (s *TareaService) ChangeStateAndColumn(userID, taskID uint, target string, columnID *uint) (models.Tarea, error) {
 	task, err := s.tasks.FindByID(taskID)
 	if err != nil {
 		return models.Tarea{}, err
@@ -136,7 +142,25 @@ func (s *TareaService) ChangeState(userID, taskID uint, target string) (models.T
 	if !validTransition(task.Estado, target) {
 		return models.Tarea{}, fmt.Errorf("%w: %s -> %s", ErrInvalidTransition, task.Estado, target)
 	}
-	if err := s.tasks.UpdateState(task.ID, task.Estado, target); err != nil {
+	if columnID == nil {
+		err = s.tasks.UpdateState(task.ID, task.Estado, target)
+	} else {
+		column, findErr := s.tasks.FindColumn(*columnID)
+		if findErr != nil {
+			return models.Tarea{}, findErr
+		}
+		if column.TableroID != task.Columna.TableroID {
+			return models.Tarea{}, fmt.Errorf("%w: la columna pertenece a otro tablero", ErrInvalidInput)
+		}
+		updater, ok := s.tasks.(interface {
+			UpdateStateAndColumn(id uint, from, to string, columnID uint) error
+		})
+		if !ok {
+			return models.Tarea{}, fmt.Errorf("repositorio no admite cambio atómico de estado y columna")
+		}
+		err = updater.UpdateStateAndColumn(task.ID, task.Estado, target, *columnID)
+	}
+	if err != nil {
 		return models.Tarea{}, err
 	}
 	if s.avisos != nil {
@@ -173,6 +197,10 @@ func (s *TareaService) CrearPorQuien(q Quien, columnID uint, title, content, pri
 // ErrInvalidTransition (422) si la transición no está permitida.
 func (s *TareaService) MoverParaQuien(q Quien, taskID uint, target string) (models.Tarea, error) {
 	return s.ChangeState(q.ID, taskID, target)
+}
+
+func (s *TareaService) CambiarEstadoYColumnaParaQuien(q Quien, taskID uint, target string, columnID *uint) (models.Tarea, error) {
+	return s.ChangeStateAndColumn(q.ID, taskID, target, columnID)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

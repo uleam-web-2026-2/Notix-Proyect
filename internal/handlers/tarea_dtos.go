@@ -60,9 +60,11 @@ func listaRespuesta(tareas []models.Tarea) []TareaResponse {
 	return respuestas
 }
 
-// CambiarEstadoRequest contiene el estado solicitado por PATCH /tareas/{id}/estado.
+// CambiarEstadoRequest contiene el estado y, opcionalmente, la columna destino
+// para PATCH /tareas/{id}/estado.
 type CambiarEstadoRequest struct {
-	Estado string `json:"estado"`
+	Estado    string `json:"estado"`
+	ColumnaID *uint  `json:"columna_id,omitempty"`
 }
 
 // ActualizarTareaRequest recoge los campos opcionales de PATCH /tareas/{id}.
