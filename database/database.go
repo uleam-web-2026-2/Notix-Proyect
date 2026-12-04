@@ -106,11 +106,25 @@ func GrantAPIPrivileges(db *gorm.DB, apiUser string) error {
 		`REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM ` + role,
 		`REVOKE CREATE ON SCHEMA public FROM ` + role,
 		`GRANT USAGE ON SCHEMA public TO ` + role,
-		`GRANT SELECT ON TABLE cuentas, usuarios, tableros, tableros_compartidos, columnas, tareas TO ` + role,
+		// Lectura de todas las tablas que la API consulta.
+		`GRANT SELECT ON TABLE cuentas, usuarios, tableros, tableros_compartidos, columnas, tareas, comentarios TO ` + role,
 		// Hito 3: el registro (POST /registro) crea usuarios y cuentas.
 		`GRANT INSERT ON TABLE cuentas, usuarios TO ` + role,
 		`GRANT USAGE, SELECT ON SEQUENCE cuentas_id_seq, usuarios_id_seq TO ` + role,
-		`GRANT INSERT, UPDATE ON TABLE tareas TO ` + role,
+		// Tableros: CREATE, UPDATE título/descripción, DELETE (con cascada).
+		`GRANT INSERT, UPDATE, DELETE ON TABLE tableros TO ` + role,
+		`GRANT USAGE, SELECT ON SEQUENCE tableros_id_seq TO ` + role,
+		// Columnas: CREATE, UPDATE, DELETE (con cascada al borrar tablero).
+		`GRANT INSERT, UPDATE, DELETE ON TABLE columnas TO ` + role,
+		`GRANT USAGE, SELECT ON SEQUENCE columnas_id_seq TO ` + role,
+		// Compartidos: invitar (INSERT) y revocar (DELETE).
+		`GRANT INSERT, DELETE ON TABLE tableros_compartidos TO ` + role,
+		`GRANT USAGE, SELECT ON SEQUENCE tableros_compartidos_id_seq TO ` + role,
+		// Comentarios: crear (INSERT) y borrar en cascada con la tarea (DELETE).
+		`GRANT INSERT, DELETE ON TABLE comentarios TO ` + role,
+		`GRANT USAGE, SELECT ON SEQUENCE comentarios_id_seq TO ` + role,
+		// Tareas: crear, editar y borrar (DELETE al borrar columna/tablero).
+		`GRANT INSERT, UPDATE, DELETE ON TABLE tareas TO ` + role,
 		`GRANT USAGE, SELECT ON SEQUENCE tareas_id_seq TO ` + role,
 		// Hito 3: solicitudes de pago y cola.
 		`GRANT SELECT, INSERT, UPDATE ON TABLE solicitudes_pago TO ` + role,
@@ -118,8 +132,8 @@ func GrantAPIPrivileges(db *gorm.DB, apiUser string) error {
 		`GRANT USAGE ON SCHEMA cola TO ` + role,
 		`GRANT SELECT, INSERT, UPDATE ON TABLE cola.mensajes TO ` + role,
 		`GRANT USAGE, SELECT ON SEQUENCE cola.mensajes_id_seq TO ` + role,
-		// Hito 3: actualizar el plan del tablero cuando el pago se aprueba.
-		`GRANT UPDATE (plan) ON TABLE tableros TO ` + role,
+		// Hito 3: actualizar el plan del tablero cuando el pago se aprueba
+		// (ya incluido en UPDATE de tableros arriba).
 		// Hito 3: el embudo (POST /registro y el pago con cupón).
 		`GRANT SELECT, INSERT, UPDATE ON TABLE eventos_embudo TO ` + role,
 		`GRANT USAGE ON SEQUENCE eventos_embudo_id_seq TO ` + role,
