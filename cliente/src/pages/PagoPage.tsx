@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { getTablero } from '@/api/tableros'
@@ -29,6 +29,35 @@ export default function PagoPage() {
     queryFn: () => getPago(tableroId),
     retry: false,
   })
+
+  // Polling cada 3 s mientras el pago esté pendiente, hasta 2 minutos.
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const pollingInicio = useRef<number | null>(null)
+  const [pollingAgotado, setPollingAgotado] = useState(false)
+
+  useEffect(() => {
+    const estaPendiente = pagoActual?.estado === 'pendiente'
+    if (estaPendiente && !pollingRef.current) {
+      pollingInicio.current = Date.now()
+      setPollingAgotado(false)
+      pollingRef.current = setInterval(() => {
+        if (Date.now() - (pollingInicio.current ?? 0) > 120_000) {
+          clearInterval(pollingRef.current!)
+          pollingRef.current = null
+          setPollingAgotado(true)
+          return
+        }
+        qc.invalidateQueries({ queryKey: ['pago', tableroId] })
+      }, 3000)
+    }
+    if (!estaPendiente && pollingRef.current) {
+      clearInterval(pollingRef.current)
+      pollingRef.current = null
+    }
+    return () => {
+      if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null }
+    }
+  }, [pagoActual?.estado, tableroId, qc])
 
   // Aviso por WebSocket cuando el pago se resuelve.
   useWebSocket({
@@ -92,7 +121,7 @@ export default function PagoPage() {
                 )}
               </>
             ) : (
-              <p style={{ margin: 0 }}>❌ Pago rechazado. Verifica la tarjeta.</p>
+              <p style={{ margin: 0 }}>❌ Pago rechazado: {pagoActual?.motivo || 'tarjeta rechazada'}.</p>
             )}
           </div>
         )}
@@ -112,6 +141,14 @@ export default function PagoPage() {
                   {/* Estado siempre en texto, nunca solo con color */}
                   Estado: <span>{pagoActual.estado === 'pendiente' ? '⏳ Pago pendiente' : pagoActual.estado === 'aprobado' ? '✅ Aprobado' : '❌ Rechazado'}</span>
                 </p>
+                {pagoActual.estado === 'pendiente' && !pollingAgotado && (
+                  <p style={{ fontSize: '0.8rem', color: '#64748b' }}>Verificando resultado cada 3 segundos…</p>
+                )}
+                {pollingAgotado && (
+                  <p style={{ fontSize: '0.8rem', color: '#92400e', background: '#fffbeb', padding: '0.5rem', borderRadius: '6px' }}>
+                    ⚠️ El pago sigue pendiente. Puede tardar unos minutos; vuelve a revisar luego.
+                  </p>
+                )}
                 {pagoActual.monto_cobrado > 0 && (
                   <p style={{ fontSize: '0.8rem', color: '#64748b' }}>Cobrado: {pagoActual.monto_cobrado} centavos</p>
                 )}
