@@ -37,9 +37,10 @@ var hora = time.FixedZone("Ecuador", -5*60*60)
 // Sugerencia es lo que la persona ve en el formulario, para confirmar
 // con el POST /tareas de siempre.
 type Sugerencia struct {
-	ColumnaID uint   `json:"columna_id"` // 0 si la frase no nombra una columna
-	Titulo    string `json:"titulo"`
-	Contenido string `json:"contenido"`
+	ColumnaID   uint       `json:"columna_id"`            // 0 si la frase no nombra una columna
+	Titulo      string     `json:"titulo"`
+	Contenido   string     `json:"contenido"`
+	FechaLimite *time.Time `json:"fecha_limite,omitempty"` // nil si la frase no menciona fecha
 }
 
 // Asistente hace el trabajo del negocio.
@@ -90,7 +91,8 @@ func instrucciones(cols []models.Columna, ahora time.Time) string {
 "entendido": true si la frase describe una tarea, false si no;
 "columna_id": el id de la columna de la lista, o 0 si la frase no la nombra;
 "titulo": título corto de la tarea, máximo 150 caracteres;
-"contenido": descripción opcional de la tarea, puede ser cadena vacía.`)
+"contenido": descripción opcional, puede ser cadena vacía — sin mencionar fechas aquí;
+"fecha_limite": fecha en formato "2006-01-02" (zona Ecuador) si la frase menciona una fecha o día, o null si no.`)
 	return b.String()
 }
 
@@ -104,10 +106,11 @@ func leer(texto string, cols []models.Columna) (Sugerencia, error) {
 		texto = texto[i : j+1]
 	}
 	var r struct {
-		Entendido bool   `json:"entendido"`
-		ColumnaID uint   `json:"columna_id"`
-		Titulo    string `json:"titulo"`
-		Contenido string `json:"contenido"`
+		Entendido   bool   `json:"entendido"`
+		ColumnaID   uint   `json:"columna_id"`
+		Titulo      string `json:"titulo"`
+		Contenido   string `json:"contenido"`
+		FechaLimite string `json:"fecha_limite"` // "2006-01-02" o ""
 	}
 	if err := json.Unmarshal([]byte(texto), &r); err != nil || !r.Entendido {
 		return Sugerencia{}, ErrNoEntendio
@@ -123,7 +126,14 @@ func leer(texto string, cols []models.Columna) (Sugerencia, error) {
 	if r.ColumnaID != 0 && !existeColumna(cols, r.ColumnaID) {
 		r.ColumnaID = 0
 	}
-	return Sugerencia{ColumnaID: r.ColumnaID, Titulo: r.Titulo, Contenido: r.Contenido}, nil
+	var fechaLimite *time.Time
+	if r.FechaLimite != "" {
+		if t, err := time.ParseInLocation("2006-01-02", r.FechaLimite, hora); err == nil {
+			fechaLimite = &t
+		}
+		// Si el modelo devolvió una fecha inválida, simplemente se ignora.
+	}
+	return Sugerencia{ColumnaID: r.ColumnaID, Titulo: r.Titulo, Contenido: r.Contenido, FechaLimite: fechaLimite}, nil
 }
 
 func existeColumna(cols []models.Columna, id uint) bool {

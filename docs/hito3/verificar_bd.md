@@ -1,6 +1,6 @@
-# Verificar estado de la base de datos en Render
+# Verificar base de datos y permisos en Render
 
-## Consulta: tablas existentes en el esquema público
+## 1. Tablas que deben existir
 
 ```sql
 SELECT table_name
@@ -9,69 +9,79 @@ WHERE table_schema = 'public'
 ORDER BY table_name;
 ```
 
-Ejecutar en Render > notix-proyect > **Shell** (o con un cliente PostgreSQL
-apuntando a la base publicada con las credenciales del servicio).
+Tablas esperadas: `cuentas`, `columnas`, `comentarios`, `eventos_embudo`,
+`migraciones`, `solicitudes_pago`, `tableros`, `tableros_compartidos`, `tareas`.
 
-Tablas esperadas (según `db/schema.sql`):
-
-- `cuentas`
-- `tableros`
-- `tableros_compartidos`
-- `columnas`
-- `tareas`
-- `comentarios`
-- `solicitudes_pago`
-- `eventos_embudo`
-- `migraciones`
-
-Si faltan `eventos_embudo` o `migraciones`, las migraciones no se ejecutaron.
+Si faltan `eventos_embudo` o `migraciones`, las migraciones SQL no se ejecutaron.
 
 ---
 
-## Correr las migraciones en Render
+## 2. Permisos de notix_api (consulta de solo lectura)
 
-Desde la consola del servicio (**Render > notix-proyect > Shell**):
+```sql
+SELECT grantee, table_name, privilege_type
+FROM information_schema.role_table_grants
+WHERE grantee = 'notix_api'
+ORDER BY table_name, privilege_type;
+```
 
-```powershell
-# En Render > notix-proyect > Shell:
+Cada tabla debe tener al menos los privilegios de esta lista:
+
+| Tabla                  | Privilegios requeridos                  |
+|------------------------|-----------------------------------------|
+| cuentas                | SELECT, INSERT                          |
+| usuarios               | SELECT, INSERT                          |
+| tableros               | SELECT, INSERT, UPDATE, DELETE          |
+| columnas               | SELECT, INSERT, UPDATE, DELETE          |
+| tableros_compartidos   | SELECT, INSERT, DELETE                  |
+| tareas                 | SELECT, INSERT, UPDATE, DELETE          |
+| comentarios            | SELECT, INSERT, DELETE                  |
+| solicitudes_pago       | SELECT, INSERT, UPDATE                  |
+| eventos_embudo         | SELECT, INSERT, UPDATE                  |
+
+---
+
+## 3. Correr migrate en Render
+
+En **Render › notix-proyect › Shell**:
+
+```bash
 go run . migrate
 ```
 
-Variables de entorno necesarias (ya configuradas en el servicio de Render;
-no incluir contraseñas aquí):
+Variables necesarias (ya están en el servicio; no pegar contraseñas aquí):
 
-| Variable      | Descripción                    |
-|---------------|-------------------------------|
-| `DB_HOST`     | Host de la base PostgreSQL     |
-| `DB_PORT`     | Puerto (5432 por defecto)      |
-| `DB_USER`     | Usuario de la base             |
-| `DB_PASSWORD` | Contraseña (en Render Secrets) |
-| `DB_NAME`     | Nombre de la base              |
+| Variable           | Descripción                        |
+|--------------------|------------------------------------|
+| `DB_HOST`          | Host de PostgreSQL                 |
+| `DB_PORT`          | Puerto (5432)                      |
+| `DB_USER`          | Usuario dueño (el que crea tablas) |
+| `DB_PASSWORD`      | Contraseña (en Render Secrets)     |
+| `DB_NAME`          | Nombre de la base                  |
+| `API_DB_USER`      | notix_api (recibe los GRANTs)      |
+| `PAGOS_COLA_USER`  | pagos_cola (recibe GRANTs de cola) |
+
+`migrate` aplica `GrantAPIPrivileges` de forma idempotente — se puede correr
+varias veces sin problema.
 
 ---
 
-## Permisos que necesita `notix_api` sobre tablas nuevas
+## 4. Verificar servicio de pagos
 
-Si se crea el usuario `notix_api` con permisos mínimos, ejecutar tras cada
-migración que agregue tablas:
+En **Render › (servicio de pagos) › Logs** o su URL `/salud`:
 
-```sql
--- Reemplazar <tabla_nueva> por el nombre real.
-GRANT SELECT, INSERT, UPDATE, DELETE ON <tabla_nueva> TO notix_api;
-
--- Para secuencias (IDs autogenerados):
-GRANT USAGE, SELECT ON SEQUENCE <tabla_nueva>_id_seq TO notix_api;
+```bash
+curl https://<pagos-url>.onrender.com/salud
 ```
 
-Ejemplo para las tablas actuales:
+Variables que debe tener el servicio de pagos:
 
-```sql
-GRANT SELECT, INSERT, UPDATE, DELETE
-  ON cuentas, tableros, tableros_compartidos, columnas,
-     tareas, comentarios, solicitudes_pago, eventos_embudo, migraciones
-  TO notix_api;
+| Variable         | Descripción                                    |
+|------------------|------------------------------------------------|
+| `DATABASE_URL`   | URL completa de la base (`pagos`)              |
+| `COLA_URL`       | URL de la base principal donde vive `cola.mensajes` |
+| `PAGOS_COLA_USER` | Usuario que lee la cola (pagos_cola)          |
+| `CLAVE_COLA`     | Contraseña de pagos_cola                       |
 
-GRANT USAGE, SELECT
-  ON ALL SEQUENCES IN SCHEMA public
-  TO notix_api;
-```
+Si el servicio de pagos no responde o no tiene `COLA_URL`, los mensajes
+`cobro_pedido` quedan en la cola sin procesarse y el pago se queda pendiente.
