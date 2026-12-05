@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   DndContext, type DragEndEvent, closestCenter,
-  PointerSensor, TouchSensor, useSensor, useSensors, useDroppable,
+  PointerSensor, useSensor, useSensors, useDroppable,
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -14,10 +14,15 @@ import { ApiError } from '@/api/client'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import AsistentePanel from '@/pages/AsistentePanel'
 import ComentariosPanel from '@/pages/ComentariosPanel'
-import type { Tarea, EstadoTarea, AvisoWS, PrioridadTarea } from '@/types/api'
+import {
+  esPropietario, puedeEditarTarea, puedeCambiarEstado,
+  puedeGestionarColumnas, type ContextoTablero,
+} from '@/negocio/permisos'
+import { transicionesDesde, ETIQUETA_TRANSICION } from '@/negocio/transiciones'
+import type { Tarea, EstadoTarea, AvisoWS, PrioridadTarea, Columna } from '@/types/api'
 import type { SugerenciaIA } from '@/api/ia'
 
-// ── helpers ──────────────────────────────────────────────────────────────────
+// ── helpers de presentación ───────────────────────────────────────────────────
 
 function estadoTexto(e: EstadoTarea) {
   if (e === 'en_proceso') return { texto: 'En proceso', color: '#2563eb' }
@@ -68,58 +73,63 @@ function ColumnaDroppable({ id, children }: { id: number; children: ReactNode })
 
 // ── Tarjeta de tarea ──────────────────────────────────────────────────────────
 
-function TarjetaTarea({ tarea, esDueno, columnas, onEdit, onDelete, onEstado, onMover, onComentarios }: {
+function TarjetaTarea({ tarea, ctx, columnas, onEdit, onDelete, onEstado, onMover, onComentarios }: {
   tarea: Tarea
-  esDueno: boolean
-  columnas: { id: number; nombre: string }[]
+  ctx: ContextoTablero
+  columnas: Columna[]
   onEdit: (t: Tarea) => void
   onDelete: (t: Tarea) => void
   onEstado: (t: Tarea, e: EstadoTarea) => void
-  onMover: (tareaId: number, columnaId: number) => void
+  onMover: (tareaId: number, columnaId: number) => Promise<void>
   onComentarios: (t: Tarea) => void
 }) {
-  const usuario = obtenerUsuario()
-  const puedeEditar = esDueno || tarea.creador_id === usuario?.id
+  const puedeEditar = puedeEditarTarea(ctx, tarea)
+  const puedeEstado = puedeCambiarEstado(ctx)
   const [menuAbierto, setMenuAbierto] = useState(false)
+
+  // Columnas ordenadas para las flechas
+  const colsOrdenadas = [...columnas].sort((a, b) => a.orden - b.orden)
+  const idxActual = colsOrdenadas.findIndex(c => c.id === tarea.columna_id)
+  const colAnterior = idxActual > 0 ? colsOrdenadas[idxActual - 1] : null
+  const colSiguiente = idxActual >= 0 && idxActual < colsOrdenadas.length - 1 ? colsOrdenadas[idxActual + 1] : null
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: `tarea-${tarea.id}`,
     disabled: !puedeEditar,
   })
-  const dragStyle = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-  }
+  const dragStyle = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 }
 
   const { texto: estTexto, color: estColor } = estadoTexto(tarea.estado)
   const { icono: priIcono, texto: priTexto } = prioridadTexto(tarea.prioridad)
 
-  // Acciones del menú ⋯
-  const items = [
+  // Menú ⋯: solo Comentarios, Editar, Eliminar (sin "Mover a…")
+  const itemsMenu = [
     { label: '💬 Comentarios', onClick: () => onComentarios(tarea) },
     ...(puedeEditar ? [{ label: '✏️ Editar', onClick: () => onEdit(tarea) }] : []),
-    // Mover a columna (solo propietario; filtra la columna actual)
-    ...columnas
-      .filter(c => c.id !== tarea.columna_id)
-      .map(c => ({ label: `→ Mover a ${c.nombre}`, onClick: () => onMover(tarea.id, c.id) })),
-    // Cambiar estado (solo propietario)
-    ...(esDueno
-      ? tarea.estado === 'pendiente'
-        ? [{ label: '▶ Iniciar (en proceso)', onClick: () => onEstado(tarea, 'en_proceso') }]
-        : tarea.estado === 'en_proceso'
-          ? [
-              { label: '⏸ Pausar (pendiente)',   onClick: () => onEstado(tarea, 'pendiente') },
-              { label: '✓ Completar',             onClick: () => onEstado(tarea, 'completado') },
-            ]
-          : [{ label: '↩ Reabrir (en proceso)',  onClick: () => onEstado(tarea, 'en_proceso') }]
-      : []),
     ...(puedeEditar ? [{ label: '🗑 Eliminar', peligro: true, onClick: () => onDelete(tarea) }] : []),
   ]
 
+  // Estilo botón flecha: habilitado vs deshabilitado
+  function estiloFlecha(habilitado: boolean) {
+    return {
+      width: '44px',
+      height: '44px',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      background: habilitado ? '#f1f5f9' : 'transparent',
+      border: `1px solid ${habilitado ? '#cbd5e1' : '#e2e8f0'}`,
+      borderRadius: '8px',
+      cursor: habilitado ? 'pointer' : 'not-allowed',
+      color: habilitado ? '#1e293b' : '#cbd5e1',
+      fontSize: '1rem',
+      flexShrink: 0,
+    } as React.CSSProperties
+  }
+
   return (
     <div ref={setNodeRef} style={dragStyle} className="nb-tarea">
-      {/* Área de arrastre: solo el título */}
+      {/* Título — área de arrastre en escritorio */}
       <p
         {...(puedeEditar ? { ...attributes, ...listeners } : {})}
         className="nb-tarea-titulo"
@@ -127,29 +137,110 @@ function TarjetaTarea({ tarea, esDueno, columnas, onEdit, onDelete, onEstado, on
       >
         {tarea.titulo}
       </p>
-      <div className="nb-tarea-meta">
-        {/* Estado siempre en texto */}
+
+      {/* Meta: estado + prioridad */}
+      <div className="nb-tarea-meta" style={{ marginBottom: '0.5rem' }}>
         <span className="nb-badge" style={{ background: `${estColor}18`, color: estColor }}>
           {estTexto}
         </span>
-        {/* Prioridad como texto, no solo color */}
         <span className="nb-badge" style={{ background: '#f1f5f9', color: '#475569' }}>
           {priIcono} {priTexto}
         </span>
-        {/* Botón ⋯ de 44 × 44 px táctil */}
-        <div className="nb-tarea-mas">
+      </div>
+
+      {/* Pie: flechas de mover + botón ⋯ */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+
+        {/* Flecha ◀ columna anterior */}
+        {puedeEditar ? (
           <button
-            className="nb-btn-mas"
-            aria-label="Opciones de la tarea"
-            onClick={() => setMenuAbierto(v => !v)}
+            style={estiloFlecha(!!colAnterior)}
+            aria-label={colAnterior ? `Mover a la columna anterior: ${colAnterior.nombre}` : 'Sin columna anterior'}
+            aria-disabled={!colAnterior}
+            disabled={!colAnterior}
+            onClick={() => colAnterior && onMover(tarea.id, colAnterior.id)}
+            title={colAnterior ? `← ${colAnterior.nombre}` : 'Sin columna anterior'}
           >
+            ◀
+          </button>
+        ) : (
+          <button
+            style={estiloFlecha(false)}
+            aria-label="Solo puedes mover tus propias tareas"
+            aria-disabled
+            disabled
+            title="Solo puedes mover tus propias tareas"
+          >
+            ◀
+          </button>
+        )}
+
+        {/* Flecha ▶ columna siguiente */}
+        {puedeEditar ? (
+          <button
+            style={estiloFlecha(!!colSiguiente)}
+            aria-label={colSiguiente ? `Mover a la columna siguiente: ${colSiguiente.nombre}` : 'Sin columna siguiente'}
+            aria-disabled={!colSiguiente}
+            disabled={!colSiguiente}
+            onClick={() => colSiguiente && onMover(tarea.id, colSiguiente.id)}
+            title={colSiguiente ? `${colSiguiente.nombre} →` : 'Sin columna siguiente'}
+          >
+            ▶
+          </button>
+        ) : (
+          <button
+            style={estiloFlecha(false)}
+            aria-label="Solo puedes mover tus propias tareas"
+            aria-disabled
+            disabled
+            title="Solo puedes mover tus propias tareas"
+          >
+            ▶
+          </button>
+        )}
+
+        {/* Cambiar estado: solo propietario, transiciones válidas */}
+        {puedeEstado && transicionesDesde(tarea.estado).length > 0 && (
+          <div style={{ position: 'relative', marginLeft: 'auto' }}>
+            {transicionesDesde(tarea.estado).map(dest => (
+              <button
+                key={dest}
+                onClick={() => onEstado(tarea, dest)}
+                title={ETIQUETA_TRANSICION[dest]}
+                aria-label={ETIQUETA_TRANSICION[dest]}
+                style={{
+                  background: 'none',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '6px',
+                  padding: '0.2rem 0.5rem',
+                  fontSize: '0.72rem',
+                  cursor: 'pointer',
+                  color: '#475569',
+                  whiteSpace: 'nowrap',
+                  marginLeft: '0.2rem',
+                }}
+              >
+                {dest === 'en_proceso' ? '▶' : dest === 'completado' ? '✓' : '⏸'} {ETIQUETA_TRANSICION[dest]}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Menú ⋯ */}
+        <div className="nb-tarea-mas" style={{ marginLeft: puedeEstado ? '0.2rem' : 'auto' }}>
+          <button className="nb-btn-mas" aria-label="Opciones de la tarea" onClick={() => setMenuAbierto(v => !v)}>
             ⋯
           </button>
-          {menuAbierto && (
-            <MenuFlotante items={items} onCerrar={() => setMenuAbierto(false)} />
-          )}
+          {menuAbierto && <MenuFlotante items={itemsMenu} onCerrar={() => setMenuAbierto(false)} />}
         </div>
       </div>
+
+      {/* Aviso si no puede editar */}
+      {!puedeEditar && (
+        <p style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.3rem', marginBottom: 0 }}>
+          Solo puedes mover tus propias tareas.
+        </p>
+      )}
     </div>
   )
 }
@@ -162,12 +253,11 @@ export default function TableroPage() {
   const qc = useQueryClient()
   const usuario = obtenerUsuario()
 
-  // Estados de UI
-  const [errorPagina, setErrorPagina]   = useState('')
-  const [avisoWS, setAvisoWS]           = useState<'pago_aprobado' | 'pago_rechazado' | ''>('')
-  const [menuBarra, setMenuBarra]       = useState(false)
-  const [modalTarea, setModalTarea]     = useState<null | { tipo: 'crear'; columnaId: number } | { tipo: 'editar'; tarea: Tarea }>(null)
-  const [modalColumna, setModalColumna] = useState<null | 'crear' | { tipo: 'editar'; id: number; nombre: string } | { tipo: 'eliminar'; id: number }>(null)
+  const [errorPagina,     setErrorPagina]     = useState('')
+  const [avisoWS,         setAvisoWS]         = useState<'pago_aprobado' | 'pago_rechazado' | ''>('')
+  const [menuBarra,       setMenuBarra]       = useState(false)
+  const [modalTarea,      setModalTarea]      = useState<null | { tipo: 'crear'; columnaId: number } | { tipo: 'editar'; tarea: Tarea }>(null)
+  const [modalColumna,    setModalColumna]    = useState<null | 'crear' | { tipo: 'editar'; id: number; nombre: string } | { tipo: 'eliminar'; id: number }>(null)
   const [inputNombre,     setInputNombre]     = useState('')
   const [inputTitulo,     setInputTitulo]     = useState('')
   const [inputContenido,  setInputContenido]  = useState('')
@@ -176,15 +266,14 @@ export default function TableroPage() {
   const [errorModal,      setErrorModal]      = useState('')
   const [mostrarAsistente, setMostrarAsistente] = useState(false)
   const [tareaComentarios, setTareaComentarios] = useState<number | null>(null)
-  const [creandoBasicas, setCreandoBasicas]   = useState(false)
+  const [creandoBasicas,  setCreandoBasicas]  = useState(false)
 
-  // WebSocket
   useWebSocket({
     onAviso: (a: AvisoWS) => {
       if (a.id === tableroId) {
-        qc.invalidateQueries({ queryKey: ['tareas',   tableroId] })
-        qc.invalidateQueries({ queryKey: ['tablero',  tableroId] })
-        if (a.tipo === 'pago_aprobado')   setAvisoWS('pago_aprobado')
+        qc.invalidateQueries({ queryKey: ['tareas',  tableroId] })
+        qc.invalidateQueries({ queryKey: ['tablero', tableroId] })
+        if (a.tipo === 'pago_aprobado')      setAvisoWS('pago_aprobado')
         else if (a.tipo === 'pago_rechazado') setAvisoWS('pago_rechazado')
       } else if (a.tipo === 'estado_cambiado') {
         qc.invalidateQueries({ queryKey: ['tareas', tableroId] })
@@ -202,21 +291,26 @@ export default function TableroPage() {
     queryKey: ['tareas', tableroId], queryFn: () => listarTareas(tableroId),
   })
 
-  const esDueno = tablero?.creador_id === usuario?.id
+  const ctx: ContextoTablero = {
+    creadorId: tablero?.creador_id ?? -1,
+    usuarioId: usuario?.id ?? -1,
+  }
 
-  const columnas = (() => {
+  const columnas: Columna[] = (() => {
     if (columnasData && columnasData.length > 0) return columnasData
-    const mapa = new Map<number, { id: number; nombre: string; orden: number }>()
+    const mapa = new Map<number, Columna>()
     todasLasTareas?.forEach(t => {
-      if (!mapa.has(t.columna_id)) mapa.set(t.columna_id, { id: t.columna_id, nombre: `Columna ${t.columna_id}`, orden: t.columna_id })
+      if (!mapa.has(t.columna_id))
+        mapa.set(t.columna_id, { id: t.columna_id, nombre: `Columna ${t.columna_id}`, orden: t.columna_id, tablero_id: tableroId })
     })
     return Array.from(mapa.values()).sort((a, b) => a.orden - b.orden)
   })()
 
-  // Sensor táctil con retardo para no interferir con scroll horizontal
+  // Arrastre: solo con puntero fino (ratón/trackpad); en táctil se usan las flechas
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor,   { activationConstraint: { delay: 250, tolerance: 8 } }),
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 8 },
+    }),
   )
 
   // ── Mutaciones ──────────────────────────────────────────────────────────────
@@ -227,11 +321,15 @@ export default function TableroPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['tareas', tableroId] }),
     onError: (err) => {
       setErrorPagina(err instanceof ApiError && err.status === 403
-        ? 'No tienes permiso para mover esta tarea.'
-        : 'No se pudo mover la tarea.')
+        ? 'No tienes permiso para hacer esto.'
+        : 'No se pudo mover la tarea. Inténtalo de nuevo.')
       qc.invalidateQueries({ queryKey: ['tareas', tableroId] })
     },
   })
+
+  async function moverConFlechas(tareaId: number, columnaId: number) {
+    await moverMut.mutateAsync({ tareaId, columnaId })
+  }
 
   const crearT = useMutation({
     mutationFn: (d: { titulo: string; columnaId: number }) => crearTarea({
@@ -251,7 +349,7 @@ export default function TableroPage() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['tareas', tableroId] }); setModalTarea(null) },
     onError: (err) => {
       setErrorModal(err instanceof ApiError && err.status === 403
-        ? 'No tienes permiso para editar esta tarea.'
+        ? 'No tienes permiso para hacer esto.'
         : (err instanceof ApiError ? err.message : 'Error al editar la tarea.'))
     },
   })
@@ -260,18 +358,23 @@ export default function TableroPage() {
     mutationFn: (id: number) => eliminarTarea(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['tareas', tableroId] }),
     onError: (err) => {
-      if (err instanceof ApiError && err.status === 403)
-        setErrorPagina('No tienes permiso para eliminar esta tarea.')
+      setErrorPagina(err instanceof ApiError && err.status === 403
+        ? 'No tienes permiso para hacer esto.'
+        : 'No se pudo eliminar la tarea.')
     },
   })
 
-  const cambiarEstado = useMutation({
-    mutationFn: ({ id, estado, columnaId }: { id: number; estado: EstadoTarea; columnaId: number }) =>
-      cambiarEstadoTarea(id, { estado, columna_id: columnaId }),
+  const cambiarEstadoMut = useMutation({
+    mutationFn: ({ id, estado }: { id: number; estado: EstadoTarea }) =>
+      cambiarEstadoTarea(id, { estado }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['tareas', tableroId] }),
     onError: (err) => {
-      if (err instanceof ApiError && err.status === 403)
-        setErrorPagina('Solo el propietario del tablero puede cambiar el estado.')
+      if (err instanceof ApiError && err.status === 422)
+        setErrorPagina('Ese cambio de estado no está permitido.')
+      else if (err instanceof ApiError && err.status === 403)
+        setErrorPagina('No tienes permiso para hacer esto.')
+      else
+        setErrorPagina('No se pudo cambiar el estado.')
     },
   })
 
@@ -301,25 +404,19 @@ export default function TableroPage() {
     onError: (err) => setErrorModal(err instanceof ApiError ? err.message : 'Error al eliminar la columna.'),
   })
 
-  // ── Crear columnas básicas ───────────────────────────────────────────────────
-
   async function crearColumnasBasicas() {
     setCreandoBasicas(true)
     const nombres = ['Por hacer', 'En proceso', 'Hecho']
     let errores = 0
     for (const nombre of nombres) {
-      try {
-        await crearColumna(tableroId, { nombre }).then(() => {
-          qc.invalidateQueries({ queryKey: ['columnas', tableroId] })
-        })
-      } catch { errores++ }
+      try { await crearColumna(tableroId, { nombre }); qc.invalidateQueries({ queryKey: ['columnas', tableroId] }) }
+      catch { errores++ }
     }
     setCreandoBasicas(false)
-    if (errores > 0)
-      setErrorPagina(`Se crearon algunas columnas, pero ${errores} no se pudieron crear.`)
+    if (errores > 0) setErrorPagina(`Se crearon algunas columnas, pero ${errores} no se pudieron crear.`)
   }
 
-  // ── Drag & drop ─────────────────────────────────────────────────────────────
+  // ── Drag & drop (solo puntero, solo columna adyacente) ───────────────────────
 
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event
@@ -327,24 +424,30 @@ export default function TableroPage() {
     const activeId = String(active.id)
     const overId   = String(over.id)
     if (!activeId.startsWith('tarea-')) return
+
     const tareaId = Number(activeId.slice('tarea-'.length))
     const targetColId = overId.startsWith('columna-')
       ? Number(overId.slice('columna-'.length))
       : overId.startsWith('tarea-')
         ? todasLasTareas?.find(t => t.id === Number(overId.slice('tarea-'.length)))?.columna_id
         : undefined
-    if (!targetColId || todasLasTareas?.find(t => t.id === tareaId)?.columna_id === targetColId) return
+
+    if (!targetColId) return
+
+    const tarea = todasLasTareas?.find(t => t.id === tareaId)
+    if (!tarea || tarea.columna_id === targetColId) return
+
+    // Solo columna adyacente: rechaza saltos
+    const colsOrd = [...columnas].sort((a, b) => a.orden - b.orden)
+    const idxActual  = colsOrd.findIndex(c => c.id === tarea.columna_id)
+    const idxDestino = colsOrd.findIndex(c => c.id === targetColId)
+    if (Math.abs(idxDestino - idxActual) > 1) {
+      setErrorPagina('Mueve la tarea una columna a la vez.')
+      return
+    }
+
     moverMut.mutate({ tareaId, columnaId: targetColId })
   }
-
-  function columnaParaEstado(estado: EstadoTarea) {
-    const ord = [...columnas].sort((a, b) => a.orden - b.orden)
-    if (ord.length === 0) return undefined
-    const idx = estado === 'pendiente' ? 0 : estado === 'en_proceso' ? 1 : 2
-    return ord[Math.min(idx, ord.length - 1)]?.id
-  }
-
-  // ── Helpers de UI ────────────────────────────────────────────────────────────
 
   function abrirCrearTarea(columnaId: number) {
     setInputTitulo(''); setInputContenido(''); setInputFechaLimite('')
@@ -352,30 +455,16 @@ export default function TableroPage() {
     setModalTarea({ tipo: 'crear', columnaId })
   }
 
-  function abrirIADesdeBarraSiHayColumnas() {
-    if (columnas.length === 0) {
-      setMostrarAsistente(true); setModalTarea(null)
-      setInputTitulo(''); setInputContenido('')
-      setInputFechaLimite(''); setInputPrioridad('media'); setErrorModal('')
-    } else {
-      setMostrarAsistente(true); setModalTarea(null)
-      setInputTitulo(''); setInputContenido('')
-      setInputFechaLimite(''); setInputPrioridad('media'); setErrorModal('')
-    }
-  }
-
-  // ── Render ───────────────────────────────────────────────────────────────────
-
   if (cargandoTablero) return <div style={{ padding: '2rem', color: '#64748b' }}>Cargando tablero…</div>
   if (!tablero) return <div style={{ padding: '2rem', color: '#b91c1c' }}>No tienes acceso a este tablero.</div>
 
-  const esPrueba = tablero.plan === 'prueba'
+  const esDueno   = esPropietario(ctx)
+  const esPrueba  = tablero.plan === 'prueba'
+  const puedeCol  = puedeGestionarColumnas(ctx)
 
-  // Items del menú ⋯ de la barra
+  // Menú ⋯ de la barra: Miembros (si propietario)
   const itemsBarra = [
-    ...(esDueno ? [{ label: '👥 Miembros',         onClick: () => window.location.assign(`/tableros/${tableroId}/miembros`) }] : []),
-    ...(esDueno && esPrueba ? [{ label: '⚡ Actualizar a Pro', onClick: () => window.location.assign(`/tableros/${tableroId}/pago`) }] : []),
-    ...(esDueno && !esPrueba ? [{ label: '✓ Plan Pro activo',  onClick: () => {} }] : []),
+    ...(esDueno ? [{ label: '👥 Miembros', onClick: () => window.location.assign(`/tableros/${tableroId}/miembros`) }] : []),
   ]
 
   return (
@@ -383,55 +472,54 @@ export default function TableroPage() {
 
       {/* ── Barra del tablero ── */}
       <nav className="nb-nav-tablero">
-        {/* Fila 1: volver · título · menú ⋯ */}
+        {/* Fila 1: volver · título · Pro (siempre visible) · menú ⋯ */}
         <div className="nb-nav-fila1">
           <Link to="/tableros" className="nb-btn-barra volver" aria-label="Volver a tableros">←</Link>
           <span className="nb-nav-titulo">{tablero.titulo}</span>
-          {/* Escritorio: botones inline */}
-          <div style={{ display: 'none' }} className="nb-escritorio-botones">
-            {esDueno && (
-              <Link to={`/tableros/${tableroId}/miembros`} className="nb-btn-barra">Miembros</Link>
-            )}
-            {esDueno && esPrueba && (
-              <Link to={`/tableros/${tableroId}/pago`}
-                className="nb-btn-barra"
-                style={{ background: 'var(--nb-pro)', borderColor: 'transparent' }}>
-                Actualizar a Pro
-              </Link>
-            )}
-          </div>
-          {/* Menú ⋯ */}
+
+          {/* «Actualizar a Pro»: primario, siempre en fila 1, solo propietario en plan gratuito */}
+          {esDueno && esPrueba && (
+            <Link
+              to={`/tableros/${tableroId}/pago`}
+              className="nb-btn-barra"
+              style={{ background: 'var(--nb-pro)', borderColor: 'transparent', flexShrink: 0, fontWeight: 700 }}
+            >
+              ⭐ Actualizar a Pro
+            </Link>
+          )}
+          {esDueno && !esPrueba && (
+            <span style={{ fontSize: '0.78rem', color: '#86efac', background: 'rgba(22,163,74,0.2)', border: '1px solid rgba(22,163,74,0.4)', borderRadius: '100px', padding: '0.2rem 0.6rem', whiteSpace: 'nowrap', flexShrink: 0 }}>
+              Pro ✓
+            </span>
+          )}
+
+          {/* Menú ⋯ para acciones terciarias */}
           {itemsBarra.length > 0 && (
-            <div style={{ position: 'relative' }}>
-              <button className="nb-btn-barra" aria-label="Más opciones del tablero"
-                onClick={() => setMenuBarra(v => !v)}>
-                ⋯
-              </button>
-              {menuBarra && (
-                <MenuFlotante items={itemsBarra} onCerrar={() => setMenuBarra(false)} />
-              )}
+            <div style={{ position: 'relative', flexShrink: 0 }}>
+              <button className="nb-btn-barra" aria-label="Más opciones del tablero" onClick={() => setMenuBarra(v => !v)}>⋯</button>
+              {menuBarra && <MenuFlotante items={itemsBarra} onCerrar={() => setMenuBarra(false)} />}
             </div>
           )}
         </div>
-        {/* Fila 2: + Columna · IA */}
+
+        {/* Fila 2: botones secundarios (solo propietario) */}
         {esDueno && (
           <div className="nb-nav-fila2" style={{ width: '100%' }}>
-            <button className="nb-btn-barra col"
-              onClick={() => { setInputNombre(''); setErrorModal(''); setModalColumna('crear') }}>
+            <button className="nb-btn-barra col" onClick={() => { setInputNombre(''); setErrorModal(''); setModalColumna('crear') }}>
               + Columna
             </button>
             <button className="nb-btn-barra ia"
-              onClick={abrirIADesdeBarraSiHayColumnas}>
+              onClick={() => { setMostrarAsistente(true); setModalTarea(null); setInputTitulo(''); setInputContenido(''); setInputFechaLimite(''); setInputPrioridad('media'); setErrorModal('') }}>
               ✨ Crear tarea con IA
             </button>
           </div>
         )}
       </nav>
 
-      {/* Estilo escritorio para los botones inline */}
+      {/* Estilo escritorio */}
       <style>{`
         @media (min-width: 600px) {
-          .nb-nav-tablero { flex-direction: row !important; flex-wrap: wrap; height: auto; min-height: 52px; }
+          .nb-nav-tablero { flex-direction: row !important; flex-wrap: wrap; height: auto; min-height: 52px; align-items: center; }
           .nb-nav-fila1 { flex: 1; min-width: 0; }
           .nb-nav-fila2 { width: auto !important; flex-shrink: 0; }
           .nb-btn-barra.ia, .nb-btn-barra.col { flex: none; }
@@ -439,7 +527,7 @@ export default function TableroPage() {
         }
       `}</style>
 
-      {/* Alertas inline */}
+      {/* Alertas */}
       {errorPagina && (
         <div role="alert" style={{ background: '#fef2f2', color: '#b91c1c', padding: '0.6rem 1rem', fontSize: '0.875rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
           <span style={{ flex: 1 }}>{errorPagina}</span>
@@ -448,9 +536,7 @@ export default function TableroPage() {
       )}
       {avisoWS && (
         <div role="status" style={{ background: avisoWS === 'pago_aprobado' ? '#f0fdf4' : '#fef2f2', color: avisoWS === 'pago_aprobado' ? '#15803d' : '#b91c1c', padding: '0.6rem 1rem', fontSize: '0.875rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <span style={{ flex: 1 }}>
-            {avisoWS === 'pago_aprobado' ? '✅ ¡Pago aprobado! El tablero ahora es Pro.' : '❌ El pago fue rechazado.'}
-          </span>
+          <span style={{ flex: 1 }}>{avisoWS === 'pago_aprobado' ? '✅ ¡Pago aprobado! El tablero ahora es Pro.' : '❌ El pago fue rechazado.'}</span>
           <button onClick={() => setAvisoWS('')} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1rem' }}>✕</button>
         </div>
       )}
@@ -458,11 +544,9 @@ export default function TableroPage() {
       {/* ── Kanban ── */}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <div className="nb-kanban">
-          {cargandoTareas && (
-            <div style={{ color: 'rgba(255,255,255,0.7)', alignSelf: 'flex-start' }}>Cargando tareas…</div>
-          )}
+          {cargandoTareas && <div style={{ color: 'rgba(255,255,255,0.7)' }}>Cargando tareas…</div>}
 
-          {/* Estado vacío: sin columnas */}
+          {/* Estado vacío */}
           {!cargandoTareas && columnas.length === 0 && (
             <div className="nb-vacio">
               <h2>Este tablero todavía no tiene columnas</h2>
@@ -488,43 +572,36 @@ export default function TableroPage() {
             const tareasCol = (todasLasTareas ?? []).filter(t => t.columna_id === col.id)
             return (
               <ColumnaDroppable key={col.id} id={col.id}>
-                {/* Encabezado columna */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', marginBottom: '0.25rem' }}>
                   <span style={{ fontWeight: 600, fontSize: '0.9rem', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {col.nombre}
                   </span>
-                  {esDueno && (
+                  {puedeCol && (
                     <div style={{ display: 'flex', gap: '0.1rem', flexShrink: 0 }}>
                       <button className="nb-btn-col-accion" title="Renombrar columna"
-                        onClick={() => { setInputNombre(col.nombre); setErrorModal(''); setModalColumna({ tipo: 'editar', id: col.id, nombre: col.nombre }) }}>
-                        ✏️
-                      </button>
+                        onClick={() => { setInputNombre(col.nombre); setErrorModal(''); setModalColumna({ tipo: 'editar', id: col.id, nombre: col.nombre }) }}>✏️</button>
                       <button className="nb-btn-col-accion peligro" title="Eliminar columna"
-                        onClick={() => { setErrorModal(''); setModalColumna({ tipo: 'eliminar', id: col.id }) }}>
-                        🗑
-                      </button>
+                        onClick={() => { setErrorModal(''); setModalColumna({ tipo: 'eliminar', id: col.id }) }}>🗑</button>
                     </div>
                   )}
                 </div>
 
-                {/* Tareas */}
                 <SortableContext items={tareasCol.map(t => `tarea-${t.id}`)} strategy={verticalListSortingStrategy}>
                   {tareasCol.map(t => (
                     <TarjetaTarea
                       key={t.id}
                       tarea={t}
-                      esDueno={esDueno ?? false}
+                      ctx={ctx}
                       columnas={columnas}
                       onEdit={(t) => { setInputTitulo(t.titulo); setInputContenido(t.contenido ?? ''); setErrorModal(''); setMostrarAsistente(false); setModalTarea({ tipo: 'editar', tarea: t }) }}
                       onDelete={(t) => eliminarT.mutate(t.id)}
-                      onEstado={(t, e) => { const cId = columnaParaEstado(e); if (cId) cambiarEstado.mutate({ id: t.id, estado: e, columnaId: cId }) }}
-                      onMover={(tareaId, columnaId) => moverMut.mutate({ tareaId, columnaId })}
+                      onEstado={(t, e) => cambiarEstadoMut.mutate({ id: t.id, estado: e })}
+                      onMover={moverConFlechas}
                       onComentarios={(t) => setTareaComentarios(t.id)}
                     />
                   ))}
                 </SortableContext>
 
-                {/* Añadir tarea */}
                 <button className="nb-btn-add-tarea" onClick={() => abrirCrearTarea(col.id)}>
                   + Añadir tarea
                 </button>
@@ -532,12 +609,12 @@ export default function TableroPage() {
             )
           })}
 
-          {/* Tarjeta «+ Añadir columna» al final del scroll (solo propietario) */}
-          {esDueno && columnas.length > 0 && (
+          {/* Tarjeta «+ Añadir columna» al final */}
+          {puedeCol && columnas.length > 0 && (
             <div style={{ flexShrink: 0, width: '200px', display: 'flex', alignItems: 'flex-start', paddingTop: '0.25rem' }}>
               <button
                 onClick={() => { setInputNombre(''); setErrorModal(''); setModalColumna('crear') }}
-                style={{ background: 'rgba(255,255,255,0.1)', border: '2px dashed rgba(255,255,255,0.3)', borderRadius: '12px', color: 'rgba(255,255,255,0.8)', cursor: 'pointer', padding: '0.75rem 1rem', fontSize: '0.9rem', fontWeight: 600, width: '100%', minHeight: '72px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}>
+                style={{ background: 'rgba(255,255,255,0.1)', border: '2px dashed rgba(255,255,255,0.3)', borderRadius: '12px', color: 'rgba(255,255,255,0.8)', cursor: 'pointer', padding: '0.75rem 1rem', fontSize: '0.9rem', fontWeight: 600, width: '100%', minHeight: '72px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 + Añadir columna
               </button>
             </div>
@@ -545,44 +622,30 @@ export default function TableroPage() {
         </div>
       </DndContext>
 
-      {/* ── Modal asistente IA (desde barra o desde "sin columnas") ── */}
+      {/* ── Modal asistente IA ── */}
       {mostrarAsistente && !modalTarea && (
         <div className="nb-sheet-backdrop" onClick={e => { if (e.target === e.currentTarget) setMostrarAsistente(false) }}>
           <div className="nb-sheet">
             <h2 style={{ fontWeight: 700, marginBottom: '1rem', fontSize: '1.1rem' }}>✨ Crear tarea con IA</h2>
             {columnas.length === 0 ? (
               <>
-                <p style={{ color: '#64748b', fontSize: '0.875rem', marginBottom: '1rem' }}>
-                  Primero necesitas al menos una columna en el tablero.
-                </p>
+                <p style={{ color: '#64748b', fontSize: '0.875rem', marginBottom: '1rem' }}>Primero necesitas al menos una columna.</p>
                 {esDueno && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                    <button className="nb-btn-primario" style={{ width: '100%' }}
-                      onClick={() => { setMostrarAsistente(false); crearColumnasBasicas() }}>
-                      + Crear columnas básicas
-                    </button>
-                    <button className="nb-btn-secundario" style={{ width: '100%' }}
-                      onClick={() => { setMostrarAsistente(false); setInputNombre(''); setErrorModal(''); setModalColumna('crear') }}>
-                      + Crear una columna
-                    </button>
+                    <button className="nb-btn-primario" style={{ width: '100%' }} onClick={() => { setMostrarAsistente(false); crearColumnasBasicas() }}>+ Crear columnas básicas</button>
+                    <button className="nb-btn-secundario" style={{ width: '100%' }} onClick={() => { setMostrarAsistente(false); setInputNombre(''); setErrorModal(''); setModalColumna('crear') }}>+ Crear una columna</button>
                   </div>
                 )}
-                <button className="nb-btn-secundario" style={{ marginTop: '0.75rem', width: '100%' }}
-                  onClick={() => setMostrarAsistente(false)}>
-                  Cerrar
-                </button>
+                <button className="nb-btn-secundario" style={{ marginTop: '0.75rem', width: '100%' }} onClick={() => setMostrarAsistente(false)}>Cerrar</button>
               </>
             ) : (
               <AsistentePanel
                 onSugerencia={(s: SugerenciaIA) => {
-                  const colId = s.columna_id && columnas.some(c => c.id === s.columna_id)
-                    ? s.columna_id : columnas[0].id
-                  setInputTitulo(s.titulo)
-                  setInputContenido(s.contenido)
+                  const colId = s.columna_id && columnas.some(c => c.id === s.columna_id) ? s.columna_id : columnas[0].id
+                  setInputTitulo(s.titulo); setInputContenido(s.contenido)
                   if (s.prioridad) setInputPrioridad(s.prioridad)
                   if (s.fecha_limite) setInputFechaLimite(s.fecha_limite)
-                  setMostrarAsistente(false)
-                  setErrorModal('')
+                  setMostrarAsistente(false); setErrorModal('')
                   setModalTarea({ tipo: 'crear', columnaId: colId })
                 }}
                 onCerrar={() => setMostrarAsistente(false)}
@@ -592,20 +655,16 @@ export default function TableroPage() {
         </div>
       )}
 
-      {/* ── Modal tarea (crear / editar) ── */}
+      {/* ── Modal tarea crear / editar ── */}
       {modalTarea && (
         <div className="nb-sheet-backdrop" onClick={e => { if (e.target === e.currentTarget) setModalTarea(null) }}>
           <div className="nb-sheet">
             <h2 style={{ fontWeight: 700, marginBottom: '1rem', fontSize: '1.1rem' }}>
               {modalTarea.tipo === 'crear' ? 'Nueva tarea' : 'Editar tarea'}
             </h2>
-
-            {/* IA dentro del modal */}
             {modalTarea.tipo === 'crear' && !mostrarAsistente && (
               <button className="nb-btn-primario" style={{ width: '100%', background: 'linear-gradient(135deg,var(--nb-ia),var(--nb-acento))', marginBottom: '0.75rem' }}
-                onClick={() => setMostrarAsistente(true)}>
-                ✨ Usar IA para redactar
-              </button>
+                onClick={() => setMostrarAsistente(true)}>✨ Usar IA para redactar</button>
             )}
             {modalTarea.tipo === 'crear' && mostrarAsistente && (
               <AsistentePanel
@@ -618,11 +677,7 @@ export default function TableroPage() {
                 onCerrar={() => setMostrarAsistente(false)}
               />
             )}
-
-            {errorModal && (
-              <p role="alert" style={{ color: '#b91c1c', fontSize: '0.875rem', marginBottom: '0.75rem' }}>{errorModal}</p>
-            )}
-
+            {errorModal && <p role="alert" style={{ color: '#b91c1c', fontSize: '0.875rem', marginBottom: '0.75rem' }}>{errorModal}</p>}
             <form onSubmit={e => {
               e.preventDefault()
               const titulo = inputTitulo.trim()
@@ -630,39 +685,24 @@ export default function TableroPage() {
               if (modalTarea.tipo === 'crear') crearT.mutate({ titulo, columnaId: modalTarea.columnaId })
               else editarT.mutate({ id: modalTarea.tarea.id, datos: { titulo, contenido: inputContenido } })
             }} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-
-              <div>
-                <label className="nb-label">Título *</label>
-                <input className="nb-input" value={inputTitulo} onChange={e => setInputTitulo(e.target.value)} maxLength={150} required />
-              </div>
-              <div>
-                <label className="nb-label">Contenido</label>
-                <textarea className="nb-input" value={inputContenido} onChange={e => setInputContenido(e.target.value)}
-                  maxLength={5000} rows={3} style={{ resize: 'vertical' }} />
-              </div>
-
+              <div><label className="nb-label">Título *</label>
+                <input className="nb-input" value={inputTitulo} onChange={e => setInputTitulo(e.target.value)} maxLength={150} required /></div>
+              <div><label className="nb-label">Contenido</label>
+                <textarea className="nb-input" value={inputContenido} onChange={e => setInputContenido(e.target.value)} maxLength={5000} rows={3} style={{ resize: 'vertical' }} /></div>
               {modalTarea.tipo === 'crear' && (
                 <>
-                  <div>
-                    <label className="nb-label">Prioridad</label>
+                  <div><label className="nb-label">Prioridad</label>
                     <select className="nb-input" value={inputPrioridad} onChange={e => setInputPrioridad(e.target.value as PrioridadTarea)}>
                       <option value="baja">🟢 Baja</option>
                       <option value="media">🟡 Media</option>
                       <option value="alta">🔴 Alta</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="nb-label">Fecha límite</label>
+                    </select></div>
+                  <div><label className="nb-label">Fecha límite</label>
                     <input type="date" className="nb-input" value={inputFechaLimite} onChange={e => setInputFechaLimite(e.target.value)} />
-                    {inputFechaLimite && (
-                      <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.25rem' }}>
-                        Sugerida por la IA — puedes cambiarla o borrarla.
-                      </p>
-                    )}
+                    {inputFechaLimite && <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.25rem' }}>Sugerida por la IA — puedes cambiarla o borrarla.</p>}
                   </div>
                 </>
               )}
-
               <div className="nb-acciones-modal">
                 <button type="button" className="nb-btn-secundario" onClick={() => setModalTarea(null)}>Cancelar</button>
                 <button type="submit" className="nb-btn-primario" disabled={crearT.isPending || editarT.isPending}>
@@ -682,12 +722,10 @@ export default function TableroPage() {
               {modalColumna === 'crear' ? 'Nueva columna' : 'Renombrar columna'}
             </h2>
             {errorModal && <p role="alert" style={{ color: '#b91c1c', fontSize: '0.875rem', marginBottom: '0.75rem' }}>{errorModal}</p>}
-            <input className="nb-input" value={inputNombre} onChange={e => setInputNombre(e.target.value)}
-              placeholder="Nombre de la columna" maxLength={100} style={{ marginBottom: '1rem' }} />
+            <input className="nb-input" value={inputNombre} onChange={e => setInputNombre(e.target.value)} placeholder="Nombre de la columna" maxLength={100} style={{ marginBottom: '1rem' }} />
             <div className="nb-acciones-modal">
               <button className="nb-btn-secundario" onClick={() => setModalColumna(null)}>Cancelar</button>
-              <button className="nb-btn-primario"
-                disabled={crearCol.isPending || editarCol.isPending}
+              <button className="nb-btn-primario" disabled={crearCol.isPending || editarCol.isPending}
                 onClick={() => {
                   if (!inputNombre.trim()) { setErrorModal('El nombre es obligatorio.'); return }
                   if (modalColumna === 'crear') crearCol.mutate(inputNombre.trim())
@@ -706,9 +744,7 @@ export default function TableroPage() {
         <div className="nb-sheet-backdrop" onClick={e => { if (e.target === e.currentTarget) setModalColumna(null) }}>
           <div className="nb-sheet">
             <h2 style={{ fontWeight: 700, marginBottom: '0.75rem', fontSize: '1.1rem' }}>Eliminar columna</h2>
-            <p style={{ color: '#475569', marginBottom: '1rem' }}>
-              Se eliminarán también las tareas que están en esta columna. Esta acción no se puede deshacer.
-            </p>
+            <p style={{ color: '#475569', marginBottom: '1rem' }}>Se eliminarán también las tareas de esta columna. Esta acción no se puede deshacer.</p>
             {errorModal && <p role="alert" style={{ color: '#b91c1c', fontSize: '0.875rem', marginBottom: '0.75rem' }}>{errorModal}</p>}
             <div className="nb-acciones-modal">
               <button className="nb-btn-secundario" onClick={() => setModalColumna(null)}>Cancelar</button>
@@ -721,7 +757,7 @@ export default function TableroPage() {
         </div>
       )}
 
-      {/* ── Panel de comentarios ── */}
+      {/* ── Panel comentarios ── */}
       {tareaComentarios !== null && (
         <ComentariosPanel tareaId={tareaComentarios} onCerrar={() => setTareaComentarios(null)} />
       )}
