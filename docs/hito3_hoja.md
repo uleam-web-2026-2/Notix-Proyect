@@ -1,104 +1,151 @@
-## Declaración del hito 3 · 2026-11-27
+# Hoja del Hito 3
 
-Pareja: (usuario de GitHub) · Producto: Notix
+## Parte 1 · Direcciones y acceso
 
-### 1. La plataforma del cliente
+| Elemento | Valor |
+|---|---|
+| Dirección pública de la API | |
+| Dirección pública del microservicio de pagos | |
+| Dirección pública del cliente o página de entrada | |
+| Dirección pública del servidor MCP | |
+| Dirección pública del contrato | |
+| Ruta de registro | |
+| Ruta del aviso de privacidad | |
 
-- **Elegimos:** aplicación web, con React.
-- **Por qué, para nuestro negocio:** Notix es un gestor de tableros tipo Kanban
-  orientado a equipos de trabajo que operan desde computadoras de escritorio y
-  laptops. El navegador es la plataforma natural: no requiere instalación, se
-  actualiza de forma transparente y permite acceso desde cualquier dispositivo
-  con credenciales. Una app web cubre el caso de uso sin la fricción de
-  distribución de una app nativa.
-- **Cómo llega una persona desde la publicación de la red social:** el enlace
-  abre la página de entrada de la aplicación web con el cupón ya cargado en el
-  formulario de pago.
+### Usuarios de ejemplo
 
-### 2. El contrato de los mensajes de pagos
+| Usuario | Rol | Contraseña de demostración |
+|---|---|---|
+| | | |
+| | | |
+| | | |
 
-- **La cola:** tabla de pendientes `cola.mensajes`.
-  Por qué: Notix ya usa PostgreSQL; guardar la solicitud y el mensaje en una
-  sola transacción elimina la inconsistencia sin añadir infraestructura. Si el
-  microservicio de pagos se cae, el mensaje espera sin perderse y se cobra
-  cuando vuelve.
+### Petición que cambia el estado de un registro
 
-| Mensaje | Campos (nombre: tipo) | Lo publica | Lo consume |
-| --- | --- | --- | --- |
-| `cobro_pedido` | clave: texto · tablero_id: entero · monto: entero (centavos) · cupon: texto · tarjeta: texto | API | pagos |
-| `cobro_resuelto` | clave: texto · tablero_id: entero · estado: aprobado o rechazado · monto_cobrado: entero · motivo: texto | pagos | API |
+| Método y ruta | Cuerpo | Rol autorizado |
+|---|---|---|
+| | | |
 
-- **Clave de idempotencia:** el campo `clave`, que es `PRIMARY KEY` de la tabla
-  `cobros` de pagos.
-- **Prueba que lo comprueba:** `TestMismoPagoDosVecesSeCobraUnaVez`, en
-  `pagos/internal/cobros`.
-- **Estado de pagado:** el tablero pasa de `prueba` a `pro` cuando llega
-  `cobro_resuelto` con `aprobado`.
+### Ruta que un rol no puede usar
 
----
+| Rol | Método y ruta | Respuesta esperada |
+|---|---|---|
+| | | |
 
-## Parte 4 · Pagos como microservicio
+### Palabras legítimas de la lista «Datos creíbles»
 
-### 4.1 Tabla de la cola
+| Palabra | Motivo |
+|---|---|
+| | |
 
-| Campo | Tipo | Notas |
-| --- | --- | --- |
-| `id` | bigserial PK | orden de llegada |
-| `tema` | text | `cobro_pedido` o `cobro_resuelto` |
-| `cuerpo` | jsonb | el mensaje completo |
-| `creado_en` | timestamptz | automático |
-| `procesado_en` | timestamptz | NULL mientras esté pendiente |
+## Parte 2 · El cliente
 
-Nombre de la tabla: `cola.mensajes`
+| Rol | Pantalla | Ruta de pantalla | Rutas de la API utilizadas | Mensaje de carga | Mensaje sin datos | Mensaje de error |
+|---|---|---|---|---|---|---|
+| | | | | | | |
 
-### 4.2 Clave de idempotencia
+## Parte 3 · Matriz rol × ruta
 
-Campo `clave` → `PRIMARY KEY` de la tabla `cobros` en la base `pagos`.
+| Método y ruta | Sin sesión | Rol 1 | Rol 2 |
+|---|---|---|---|
+| | | | |
 
-### 4.3 Prueba
+## Parte 4 · Mensajes de pagos
 
-`TestMismoPagoDosVecesSeCobraUnaVez` en `pagos/internal/cobros`.
+### Cola o tabla de pendientes
 
----
+| Nombre |
+|---|
+| |
 
-## Parte 7 · Inteligencia artificial
+### Contrato de mensajes
 
-### 7.1 La función
+| Nombre del mensaje | Campos | Quién lo publica | Quién lo consume |
+|---|---|---|---|
+| | | | |
 
-El asistente convierte una frase en texto libre en una tarea sugerida.
-La persona escribe, por ejemplo, «el viernes entregar el informe en la columna
-Por hacer» y la API devuelve `{"columna_id": 1, "titulo": "Entregar informe", "contenido": ""}`.
-La IA **no guarda nada**: la persona revisa la sugerencia y la confirma con
-el `POST /tareas` de siempre.
+### Idempotencia y prueba
 
-### 7.2 La ruta y un ejemplo
+| Clave de idempotencia | Tabla y columna | Nombre de la prueba |
+|---|---|---|
+| | | |
 
-```
-POST /tareas/interpretar
-Authorization: Bearer <token>
-Content-Type: application/json
+## Parte 5 · Avisos por WebSocket
 
-{"texto": "el viernes entregar el informe en la columna Por hacer"}
-```
+| Dirección | Tipo de aviso | Cuándo se emite | Quién lo recibe |
+|---|---|---|---|
+| | | | |
 
-Respuesta 200:
+## Parte 6 · Reportes con GraphQL
 
-```json
-{"columna_id": 1, "titulo": "Entregar informe", "contenido": ""}
-```
+### Consultas
 
-### 7.3 Los dos proveedores
+| Consulta | Ejemplo GraphQL | Rol autorizado |
+|---|---|---|
+| 1 | | |
+| 2 | | |
 
-| Proveedor | Variable `PROVEEDOR_IA` | Modelo por defecto |
-| --- | --- | --- |
-| Google Gemini | `gemini` | `gemini-2.0-flash-lite` |
-| Groq | `groq` | `llama-3.3-70b-versatile` |
+### Límite y consulta que lo supera
 
-### 7.4 La variable que los cambia
+| Límite configurado | Consulta que lo supera |
+|---|---|
+| | |
 
-`PROVEEDOR_IA=gemini` o `PROVEEDOR_IA=groq`. Cambiarla no toca el negocio
-(`internal/asistente`): solo cambia el adaptador en `internal/modelos`.
+## Parte 7 · IA y servidor MCP
 
-### 7.5 El límite
+### Función de IA
 
-**10 llamadas por usuario por hora.** Pasado ese límite la API responde 429.
+| Función del negocio | Método y ruta | Cuerpo de ejemplo |
+|---|---|---|
+| | | |
+
+### Proveedores y límite
+
+| Proveedor | Variable para seleccionarlo | Límite de uso |
+|---|---|---|
+| | | |
+
+### Herramientas MCP
+
+| Herramienta | Qué hace | Argumentos de ejemplo | Cambia datos | Rol que no puede usarla |
+|---|---|---|---|---|
+| | | | | |
+
+## Parte 8 · El embudo
+
+| Fecha de publicación | Enlace de la publicación | Analítica web utilizada |
+|---|---|---|
+| | | |
+
+| Fuente | Llegaron por el enlace | Se registraron | Completaron la operación con cupón | Evidencia |
+|---|---:|---:|---:|---|
+| Tabla propia | | | | |
+| Analítica web | | | | |
+| Red social | | | | |
+
+## Parte 9 · El cambio anunciado
+
+| Enlace al pull request |
+|---|
+| |
+
+| Archivo predicho | Archivo tocado de verdad |
+|---|---|
+| | |
+
+## Parte 10 · Recuadro de cumplimiento
+
+- [ ] Todo publicado con HTTPS
+- [ ] Contrato sin «(plan)»
+- [ ] Cliente completo para los dos roles
+- [ ] Cinco pruebas con sus cambios
+- [ ] Embudo medido con analítica de un tercero
+- [ ] Pagos aparte, con su cola
+- [ ] Pago pendiente con pagos caído y cobro una sola vez
+- [ ] WebSocket con sesión
+- [ ] Reportes por GraphQL con límite
+- [ ] 401, 403, CORS y 429
+- [ ] IA desde el servidor, con dos proveedores
+- [ ] Servidor MCP con los permisos del usuario
+- [ ] Pull request del cambio con su predicción
+- [ ] Integración continua en verde
