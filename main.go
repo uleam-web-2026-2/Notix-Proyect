@@ -121,9 +121,13 @@ func run() error {
 	)
 
 	server := &http.Server{
-		Addr:              ":" + cfg.Port,
-		Handler:           router,
-		ReadHeaderTimeout: 5 * time.Second,
+		Addr:    ":" + cfg.Port,
+		Handler: router,
+		// ReadHeaderTimeout protege contra clientes lentos que nunca
+		// terminan de enviar las cabeceras. 30 s da margen suficiente
+		// para que el modelo de IA responda (hasta 20 s por defecto)
+		// sin que el servidor corte la conexión antes.
+		ReadHeaderTimeout: 30 * time.Second,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

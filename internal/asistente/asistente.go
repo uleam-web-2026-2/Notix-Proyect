@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -37,10 +38,11 @@ var hora = time.FixedZone("Ecuador", -5*60*60)
 // Sugerencia es lo que la persona ve en el formulario, para confirmar
 // con el POST /tareas de siempre.
 type Sugerencia struct {
-	ColumnaID   uint       `json:"columna_id"`            // 0 si la frase no nombra una columna
+	ColumnaID   uint       `json:"columna_id"`
 	Titulo      string     `json:"titulo"`
 	Contenido   string     `json:"contenido"`
-	FechaLimite *time.Time `json:"fecha_limite,omitempty"` // nil si la frase no menciona fecha
+	Prioridad   string     `json:"prioridad"`            // "baja", "media" o "alta"
+	FechaLimite *time.Time `json:"fecha_limite,omitempty"`
 }
 
 // Asistente hace el trabajo del negocio.
@@ -71,8 +73,13 @@ func (a *Asistente) Interpretar(ctx context.Context, frase string, ahora time.Ti
 	ctx, cancelar := context.WithTimeout(ctx, a.espera)
 	defer cancelar()
 	// Al modelo va solo la frase: ni el nombre ni el correo de la persona.
+	inicio := time.Now()
 	texto, err := a.modelo.Completar(ctx, instrucciones(cols, ahora.In(hora)), frase)
 	if err != nil {
+		slog.Warn("ia no disponible",
+			"detalle", fmt.Sprintf("%s: %v", ErrNoDisponible, err),
+			"duracion_ms", time.Since(inicio).Milliseconds(),
+		)
 		return Sugerencia{}, fmt.Errorf("%w: %v", ErrNoDisponible, err)
 	}
 	return leer(texto, cols)
@@ -82,17 +89,19 @@ func instrucciones(cols []models.Columna, ahora time.Time) string {
 	var b strings.Builder
 	b.WriteString("Eres el asistente de tareas de un gestor de tableros Kanban. ")
 	b.WriteString("Convierte la frase del usuario en una tarea sugerida.\n")
-	fmt.Fprintf(&b, "Ahora es %s %s (hora de Ecuador).\n", dias[ahora.Weekday()], ahora.Format("2006-01-02 15:04"))
+	fmt.Fprintf(&b, "Hoy es %s %s (hora de Ecuador). Usa esta fecha para calcular «mañana», «el jueves», «la próxima semana», etc.\n",
+		dias[ahora.Weekday()], ahora.Format("2006-01-02 15:04"))
 	b.WriteString("Columnas disponibles (tablero: columna_id: nombre):\n")
 	for _, c := range cols {
 		fmt.Fprintf(&b, "- %s: %d: %s\n", c.Tablero.Titulo, c.ID, c.Nombre)
 	}
-	b.WriteString(`Responde solo un objeto JSON con estas claves:
-"entendido": true si la frase describe una tarea, false si no;
-"columna_id": el id de la columna de la lista, o 0 si la frase no la nombra;
-"titulo": título corto de la tarea, máximo 150 caracteres;
-"contenido": descripción opcional, puede ser cadena vacía — sin mencionar fechas aquí;
-"fecha_limite": fecha en formato "2006-01-02" (zona Ecuador) si la frase menciona una fecha o día, o null si no.`)
+	b.WriteString(`Responde SOLO un objeto JSON con exactamente estas claves:
+"entendido": true si la frase describe una tarea, false si no tiene nada que ver con trabajo.
+"columna_id": el id de la columna de la lista, o 0 si la frase no nombra ninguna.
+"titulo": título corto y concreto de la tarea, máximo 150 caracteres. No incluyas la fecha en el título.
+"contenido": detalles relevantes de la tarea, puede ser cadena vacía. No copies la fecha aquí.
+"prioridad": "baja", "media" o "alta" según la urgencia implícita en la frase; "media" si no se menciona.
+"fecha_limite": la fecha límite en formato AAAA-MM-DD (zona Ecuador) si la frase menciona un día o plazo, o "" si no.`)
 	return b.String()
 }
 
@@ -110,7 +119,8 @@ func leer(texto string, cols []models.Columna) (Sugerencia, error) {
 		ColumnaID   uint   `json:"columna_id"`
 		Titulo      string `json:"titulo"`
 		Contenido   string `json:"contenido"`
-		FechaLimite string `json:"fecha_limite"` // "2006-01-02" o ""
+		Prioridad   string `json:"prioridad"`
+		FechaLimite string `json:"fecha_limite"` // "AAAA-MM-DD" o ""
 	}
 	if err := json.Unmarshal([]byte(texto), &r); err != nil || !r.Entendido {
 		return Sugerencia{}, ErrNoEntendio
@@ -126,14 +136,23 @@ func leer(texto string, cols []models.Columna) (Sugerencia, error) {
 	if r.ColumnaID != 0 && !existeColumna(cols, r.ColumnaID) {
 		r.ColumnaID = 0
 	}
+	// Prioridad: validar; "media" si el modelo devolvió algo inválido.
+	prioridad := r.Prioridad
+	if prioridad != "baja" && prioridad != "media" && prioridad != "alta" {
+		prioridad = "media"
+	}
+	// Fecha: parsear y descartar si es pasada o inválida, sin rechazar la sugerencia.
 	var fechaLimite *time.Time
 	if r.FechaLimite != "" {
 		if t, err := time.ParseInLocation("2006-01-02", r.FechaLimite, hora); err == nil {
-			fechaLimite = &t
+			hoy := time.Now().In(hora).Truncate(24 * time.Hour)
+			if !t.Before(hoy) { // solo fechas de hoy en adelante
+				fechaLimite = &t
+			}
 		}
-		// Si el modelo devolvió una fecha inválida, simplemente se ignora.
+		// Fecha inválida o pasada: se ignora sin rechazar la sugerencia.
 	}
-	return Sugerencia{ColumnaID: r.ColumnaID, Titulo: r.Titulo, Contenido: r.Contenido, FechaLimite: fechaLimite}, nil
+	return Sugerencia{ColumnaID: r.ColumnaID, Titulo: r.Titulo, Contenido: r.Contenido, Prioridad: prioridad, FechaLimite: fechaLimite}, nil
 }
 
 func existeColumna(cols []models.Columna, id uint) bool {

@@ -58,18 +58,18 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("PORT must be an integer from 1 to 65535")
 	}
 
-	// Hito 3 · IA. El servidor corta peticiones a los 5 s (ReadHeaderTimeout).
-	// El modelo tiene un segundo menos para responder, así la API alcanza a
-	// devolver el 503 antes de que el servidor corte la conexión.
-	tiempoEspera := 5 * time.Second
+	// Hito 3 · IA. Por defecto se dan 20 s al modelo: Gemini gratuito
+	// tarda entre 2 y 10 s según la carga. Se puede ajustar con
+	// TIEMPO_ESPERA_SEGUNDOS; el mínimo útil son 10 s.
+	tiempoEspera := 20 * time.Second
 	if v := os.Getenv("TIEMPO_ESPERA_SEGUNDOS"); v != "" {
 		n, err := strconv.Atoi(v)
-		if err != nil || n < 2 {
-			return Config{}, fmt.Errorf("TIEMPO_ESPERA_SEGUNDOS debe ser un entero de 2 o más, llegó %q", v)
+		if err != nil || n < 10 {
+			return Config{}, fmt.Errorf("TIEMPO_ESPERA_SEGUNDOS debe ser un entero de 10 o más, llegó %q", v)
 		}
 		tiempoEspera = time.Duration(n) * time.Second
 	}
-	tiempoIA := tiempoEspera - time.Second
+	tiempoIA := tiempoEspera - 2*time.Second // 2 s de margen para serializar la respuesta
 	if tiempoIA < time.Second {
 		tiempoIA = time.Second
 	}
