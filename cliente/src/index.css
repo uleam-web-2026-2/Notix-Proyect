@@ -1,59 +1,430 @@
-/* Notix — estilos base */
+/* ── Tokens de color Notix ───────────────────────────────────────────────── */
+:root {
+  --nb-azul:       #1e3a8a;   /* fondo tablero */
+  --nb-azul-nav:   rgba(0,0,0,0.30); /* nav del tablero */
+  --nb-acento:     #2563eb;   /* azul interactivo */
+  --nb-ia:         #7c3aed;   /* violeta IA */
+  --nb-pro:        #d97706;   /* naranja Pro */
+  --nb-ok:         #16a34a;   /* verde éxito */
+  --nb-peligro:    #dc2626;   /* rojo error */
+  --nb-sup:        #f0f4f8;   /* fondo páginas secundarias */
+  --nb-col:        #f1f5f9;   /* fondo columna */
+  --nb-col-hover:  #dbeafe;   /* columna con tarea encima */
+  --nb-txt:        #1e293b;   /* texto principal */
+  --nb-txt2:       #64748b;   /* texto secundario */
+  --nb-borde:      #cbd5e1;   /* borde input */
 
-*, *::before, *::after {
-  box-sizing: border-box;
+  /* Btn sobre azul: blanco 15 % con borde visible */
+  --nb-btn-barra:        rgba(255,255,255,0.15);
+  --nb-btn-barra-borde:  rgba(255,255,255,0.35);
+}
+
+/* ── Reset mínimo ────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
   margin: 0;
   padding: 0;
+  /* Evita el scroll horizontal global */
+  overflow-x: hidden;
+  max-width: 100vw;
 }
 
-:root {
-  --color-fondo:        #f0f4f8;
-  --color-superficie:   #ffffff;
-  --color-primario:     #2563eb;
-  --color-primario-h:   #1d4ed8;
-  --color-peligro:      #dc2626;
-  --color-exito:        #16a34a;
-  --color-advertencia:  #d97706;
-  --color-texto:        #1e293b;
-  --color-texto-suave:  #64748b;
-  --color-borde:        #cbd5e1;
-  --radio:              8px;
-  --sombra:             0 2px 8px rgba(0,0,0,0.08);
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  font-size: 16px;
-  color: var(--color-texto);
-  background: var(--color-fondo);
+/* Todos los contenedores flex/grid: no desborden */
+.nb-no-overflow {
+  min-width: 0;
+  overflow: hidden;
 }
 
-a { color: var(--color-primario); text-decoration: none; }
-a:hover { text-decoration: underline; }
-
-/* Transiciones suaves en botones y tarjetas (estética Notix) */
-button, a, .tarjeta, input, textarea {
-  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+/* ── Hoja inferior (sheet) para móvil ───────────────────────────────────── */
+.nb-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.45);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 50;
+}
+.nb-sheet {
+  background: white;
+  border-radius: 16px 16px 0 0;
+  padding: 1.25rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom));
+  width: 100%;
+  max-height: 90dvh;
+  overflow-y: auto;
+}
+@media (min-width: 600px) {
+  .nb-sheet-backdrop { align-items: center; }
+  .nb-sheet { border-radius: 12px; max-width: 440px; max-height: 80vh; }
 }
 
-button:active:not(:disabled) { transform: scale(0.98); }
+/* ── Menú desplegable ────────────────────────────────────────────────────── */
+.nb-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  background: white;
+  border: 1px solid var(--nb-borde);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+  min-width: 180px;
+  z-index: 100;
+  overflow: hidden;
+}
+.nb-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.75rem 1rem;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--nb-txt);
+}
+.nb-menu button:hover { background: var(--nb-sup); }
+.nb-menu button.peligro { color: var(--nb-peligro); }
 
-/* Scrollbar discreta en el tablero */
-::-webkit-scrollbar { height: 10px; width: 10px; }
-::-webkit-scrollbar-track { background: rgba(0,0,0,0.05); }
-::-webkit-scrollbar-thumb { background: rgba(100,116,139,0.4); border-radius: 8px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(100,116,139,0.6); }
+/* ── Tarjeta de tarea ────────────────────────────────────────────────────── */
+.nb-tarea {
+  background: white;
+  border-radius: 10px;
+  padding: 0.75rem;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.10);
+  user-select: none;
+  position: relative;
+}
+.nb-tarea-titulo {
+  font-weight: 500;
+  font-size: 0.9rem;
+  color: var(--nb-txt);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+  margin: 0 0 0.5rem;
+}
+.nb-tarea-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.nb-badge {
+  font-size: 0.72rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: 100px;
+  white-space: nowrap;
+}
+.nb-tarea-mas {
+  position: relative;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.nb-btn-mas {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 1px solid var(--nb-borde);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 1.1rem;
+  color: var(--nb-txt2);
+  line-height: 1;
+}
+@media (hover: hover) {
+  .nb-btn-mas:hover { background: var(--nb-sup); }
+}
 
-button, input, select, textarea {
-  font-family: inherit;
+/* ── Columna Kanban ──────────────────────────────────────────────────────── */
+.nb-columna {
+  background: var(--nb-col);
+  border-radius: 12px;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  /* escritorio: ancho fijo */
+  width: 280px;
+  /* limitar altura */
+  max-height: calc(100dvh - 120px);
+  overflow-y: auto;
+}
+.nb-columna.over { background: var(--nb-col-hover); }
+
+@media (max-width: 599px) {
+  .nb-columna {
+    /* móvil: casi toda la pantalla, deja asomar la siguiente */
+    width: calc(85vw);
+    min-width: 240px;
+    max-height: calc(100dvh - 108px);
+    scroll-snap-align: start;
+  }
+}
+
+/* ── Tablero Kanban contenedor ───────────────────────────────────────────── */
+.nb-kanban {
+  display: flex;
+  gap: 1rem;
+  padding: 1rem;
+  overflow-x: auto;
+  min-height: calc(100dvh - 108px);
+  /* scroll snap en móvil */
+  scroll-snap-type: x mandatory;
+  /* iOS inertia scroll */
+  -webkit-overflow-scrolling: touch;
+  /* evitar que haga que el body se desborde */
+  overscroll-behavior-x: contain;
+  /* necesario para que el fondo cubra todo */
+  width: 100%;
+}
+@media (min-width: 600px) {
+  .nb-kanban {
+    padding: 1.5rem;
+    min-height: calc(100dvh - 60px);
+  }
+}
+
+/* ── Barra del tablero ───────────────────────────────────────────────────── */
+.nb-nav-tablero {
+  background: var(--nb-azul-nav);
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem 0.75rem;
+  gap: 0.4rem;
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+.nb-nav-fila1,
+.nb-nav-fila2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.nb-nav-titulo {
+  color: white;
+  font-weight: 600;
+  font-size: 0.95rem;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nb-btn-barra {
+  background: var(--nb-btn-barra);
+  color: white;
+  border: 1px solid var(--nb-btn-barra-borde);
+  border-radius: 7px;
+  padding: 0 0.75rem;
+  height: 36px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-shrink: 0;
+  min-width: 44px;
+  justify-content: center;
+}
+.nb-btn-barra:hover { background: rgba(255,255,255,0.22); }
+.nb-btn-barra.ia {
+  background: linear-gradient(135deg, var(--nb-ia), var(--nb-acento));
+  border-color: transparent;
+  flex: 1;
+}
+.nb-btn-barra.col { flex: 1; }
+.nb-btn-barra.volver {
+  padding: 0 0.5rem;
   font-size: 1rem;
 }
 
-button { cursor: pointer; }
+@media (min-width: 600px) {
+  .nb-nav-tablero {
+    flex-direction: row;
+    align-items: center;
+    padding: 0 1.25rem;
+    height: 52px;
+    gap: 0.75rem;
+  }
+  .nb-nav-fila1 { flex: 1; min-width: 0; }
+  .nb-nav-fila2 { flex-shrink: 0; }
+  .nb-btn-barra { flex: none; }
+  .nb-btn-barra.ia, .nb-btn-barra.col { flex: none; }
+}
 
-.sr-only {
-  position: absolute;
-  width: 1px; height: 1px;
-  padding: 0; margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+/* ── Botones táctiles mínimos 44 px ──────────────────────────────────────── */
+.nb-btn-col-accion {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--nb-txt2);
+  font-size: 0.9rem;
+}
+.nb-btn-col-accion:hover { background: rgba(0,0,0,0.06); }
+.nb-btn-col-accion.peligro { color: var(--nb-peligro); }
+
+/* ── Btn añadir tarea dentro de columna ─────────────────────────────────── */
+.nb-btn-add-tarea {
+  background: rgba(0,0,0,0.04);
+  border: 1px dashed #94a3b8;
+  border-radius: 8px;
+  padding: 0.6rem;
+  cursor: pointer;
+  color: var(--nb-txt2);
+  font-size: 0.875rem;
+  text-align: center;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+/* ── Estado vacío del tablero ────────────────────────────────────────────── */
+.nb-vacio {
+  color: rgba(255,255,255,0.85);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 2rem 1rem;
+  text-align: center;
+  min-height: calc(100dvh - 180px);
+  width: 100%;
+}
+.nb-vacio h2 { font-size: 1.1rem; font-weight: 600; margin: 0; }
+.nb-vacio p  { font-size: 0.9rem; margin: 0; opacity: 0.8; }
+.nb-btn-vacio {
+  background: white;
+  color: var(--nb-txt);
+  border: none;
+  border-radius: 10px;
+  padding: 0.75rem 1.5rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 48px;
+  min-width: 200px;
+}
+.nb-btn-vacio.secundario {
+  background: rgba(255,255,255,0.15);
+  color: white;
+  border: 1px solid rgba(255,255,255,0.35);
+}
+
+/* ── Formularios / modales ───────────────────────────────────────────────── */
+.nb-input {
+  width: 100%;
+  border: 1px solid var(--nb-borde);
+  border-radius: 7px;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.9rem;
+  font-family: inherit;
+  color: var(--nb-txt);
+  background: white;
+}
+.nb-input:focus { outline: 2px solid var(--nb-acento); border-color: transparent; }
+
+.nb-label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 500;
+  margin-bottom: 0.3rem;
+  color: var(--nb-txt);
+}
+
+.nb-btn-primario {
+  background: var(--nb-acento);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 0.65rem 1.25rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.nb-btn-primario:disabled { opacity: 0.6; }
+
+.nb-btn-secundario {
+  background: none;
+  color: var(--nb-txt);
+  border: 1px solid var(--nb-borde);
+  border-radius: 8px;
+  padding: 0.65rem 1.25rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nb-btn-peligro {
+  background: var(--nb-peligro);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 0.65rem 1.25rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.nb-btn-peligro:disabled { opacity: 0.6; }
+
+.nb-acciones-modal {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+/* ── Página tableros (lista) ─────────────────────────────────────────────── */
+.nb-grid-tableros {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+@media (min-width: 500px) {
+  .nb-grid-tableros { grid-template-columns: repeat(auto-fill, minmax(260px,1fr)); }
+}
+
+/* ── MCP URL en perfil ───────────────────────────────────────────────────── */
+.nb-mcp-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+.nb-mcp-row input {
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+  font-family: monospace;
+  font-size: 0.78rem;
 }

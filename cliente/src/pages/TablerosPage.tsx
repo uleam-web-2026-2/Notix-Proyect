@@ -79,9 +79,9 @@ export default function TablerosPage() {
       </nav>
 
       <main style={{ maxWidth: '960px', margin: '0 auto', padding: '2rem 1rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-          <h1 style={{ fontSize: '1.5rem', fontWeight: 700 }}>Mis tableros</h1>
-          <button onClick={abrirCrear} style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', padding: '0.625rem 1.25rem', fontWeight: 600, cursor: 'pointer' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '0.75rem' }}>
+          <h1 style={{ fontSize: '1.5rem', fontWeight: 700, margin: 0 }}>Mis tableros</h1>
+          <button onClick={abrirCrear} style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', padding: '0.625rem 1.25rem', fontWeight: 600, cursor: 'pointer', minHeight: '44px' }}>
             + Nuevo tablero
           </button>
         </div>
@@ -99,7 +99,7 @@ export default function TablerosPage() {
           <p style={{ color: '#64748b' }}>Aún no tienes tableros. Crea el primero.</p>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '1rem' }}>
+        <div className="nb-grid-tableros">
           {tableros?.map(t => {
             const { texto: planTexto, color: planColor } = planEtiqueta(t.plan)
             return (
@@ -128,25 +128,22 @@ export default function TablerosPage() {
 
       {/* Modal crear / editar */}
       {(modal === 'crear' || (modal && typeof modal === 'object' && modal.tipo === 'editar')) && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }}>
-          <div style={{ background: 'white', borderRadius: '12px', padding: '1.5rem', width: '100%', maxWidth: '400px' }}>
+        <div className="nb-sheet-backdrop" onClick={e => { if (e.target === e.currentTarget) setModal(null) }}>
+          <div className="nb-sheet">
             <h2 style={{ fontWeight: 700, marginBottom: '1rem' }}>{modal === 'crear' ? 'Nuevo tablero' : 'Editar tablero'}</h2>
             {errorForm && <p role="alert" style={{ color: '#b91c1c', fontSize: '0.875rem', marginBottom: '0.75rem' }}>{errorForm}</p>}
             <form onSubmit={handleGuardar} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Título *</label>
-                <input value={titulo} onChange={e => setTitulo(e.target.value)} maxLength={150} required
-                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem' }} />
+                <label className="nb-label">Título *</label>
+                <input className="nb-input" value={titulo} onChange={e => setTitulo(e.target.value)} maxLength={150} required />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Descripción</label>
-                <textarea value={descripcion} onChange={e => setDescripcion(e.target.value)} maxLength={1000} rows={2}
-                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem', resize: 'vertical' }} />
+                <label className="nb-label">Descripción</label>
+                <textarea className="nb-input" value={descripcion} onChange={e => setDescripcion(e.target.value)} maxLength={1000} rows={2} style={{ resize: 'vertical' }} />
               </div>
-              <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-                <button type="button" onClick={() => setModal(null)} style={{ background: 'none', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 1rem', cursor: 'pointer' }}>Cancelar</button>
-                <button type="submit" disabled={crear.isPending || editar.isPending}
-                  style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '6px', padding: '0.5rem 1rem', cursor: 'pointer', fontWeight: 600 }}>
+              <div className="nb-acciones-modal">
+                <button type="button" className="nb-btn-secundario" onClick={() => setModal(null)}>Cancelar</button>
+                <button type="submit" className="nb-btn-primario" disabled={crear.isPending || editar.isPending}>
                   {crear.isPending || editar.isPending ? 'Guardando…' : 'Guardar'}
                 </button>
               </div>
@@ -157,15 +154,14 @@ export default function TablerosPage() {
 
       {/* Modal eliminar */}
       {modal && typeof modal === 'object' && modal.tipo === 'eliminar' && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }}>
-          <div style={{ background: 'white', borderRadius: '12px', padding: '1.5rem', width: '100%', maxWidth: '380px' }}>
+        <div className="nb-sheet-backdrop" onClick={e => { if (e.target === e.currentTarget) setModal(null) }}>
+          <div className="nb-sheet">
             <h2 style={{ fontWeight: 700, marginBottom: '0.75rem' }}>Eliminar tablero</h2>
             <p style={{ color: '#475569', marginBottom: '1rem' }}>¿Estás seguro? Se eliminarán el tablero, sus columnas y sus tareas.</p>
             {errorForm && <p role="alert" style={{ color: '#b91c1c', fontSize: '0.875rem', marginBottom: '0.75rem' }}>{errorForm}</p>}
-            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-              <button onClick={() => setModal(null)} style={{ background: 'none', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 1rem', cursor: 'pointer' }}>Cancelar</button>
-              <button onClick={() => eliminar.mutate(modal.tablero.id)} disabled={eliminar.isPending}
-                style={{ background: '#dc2626', color: 'white', border: 'none', borderRadius: '6px', padding: '0.5rem 1rem', cursor: 'pointer', fontWeight: 600 }}>
+            <div className="nb-acciones-modal">
+              <button className="nb-btn-secundario" onClick={() => setModal(null)}>Cancelar</button>
+              <button className="nb-btn-peligro" onClick={() => eliminar.mutate(modal.tablero.id)} disabled={eliminar.isPending}>
                 {eliminar.isPending ? 'Eliminando…' : 'Sí, eliminar'}
               </button>
             </div>

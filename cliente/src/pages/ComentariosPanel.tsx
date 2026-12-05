@@ -35,7 +35,7 @@ export default function ComentariosPanel({ tareaId, onCerrar }: Props) {
   })
 
   return (
-    <div style={{ position: 'fixed', right: 0, top: 0, bottom: 0, width: '320px', background: 'white', boxShadow: '-4px 0 16px rgba(0,0,0,0.12)', display: 'flex', flexDirection: 'column', zIndex: 60 }}>
+    <div style={{ position: 'fixed', right: 0, top: 0, bottom: 0, width: 'min(320px, 100vw)', background: 'white', boxShadow: '-4px 0 16px rgba(0,0,0,0.12)', display: 'flex', flexDirection: 'column', zIndex: 60 }}>
       <div style={{ padding: '1rem', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <h2 style={{ fontWeight: 600, fontSize: '1rem' }}>Comentarios</h2>
         <button onClick={onCerrar} style={{ background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer', color: '#64748b' }}>✕</button>

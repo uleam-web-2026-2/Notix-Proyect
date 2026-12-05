@@ -53,11 +53,11 @@ export default function MiembrosPage() {
           <h2 style={{ fontWeight: 600, marginBottom: '0.75rem', fontSize: '1rem' }}>Invitar colaborador</h2>
           {exitoInvitar && <p role="status" style={{ color: '#15803d', fontSize: '0.875rem', marginBottom: '0.5rem' }}>{exitoInvitar}</p>}
           {errorInvitar && <p role="alert" style={{ color: '#b91c1c', fontSize: '0.875rem', marginBottom: '0.5rem' }}>{errorInvitar}</p>}
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             <input type="email" value={correo} onChange={e => setCorreo(e.target.value)} placeholder="correo@ejemplo.com"
-              style={{ flex: 1, border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem' }} />
+              style={{ flex: '1 1 180px', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem', minWidth: 0 }} />
             <button onClick={() => invitarMutacion.mutate()} disabled={invitarMutacion.isPending || !correo.trim()}
-              style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '6px', padding: '0.5rem 1rem', fontWeight: 600, whiteSpace: 'nowrap', opacity: invitarMutacion.isPending || !correo.trim() ? 0.6 : 1 }}>
+              style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '6px', padding: '0.5rem 1rem', fontWeight: 600, whiteSpace: 'nowrap', cursor: 'pointer', minHeight: '44px', opacity: invitarMutacion.isPending || !correo.trim() ? 0.6 : 1 }}>
               {invitarMutacion.isPending ? 'Enviando…' : 'Invitar'}
             </button>
           </div>

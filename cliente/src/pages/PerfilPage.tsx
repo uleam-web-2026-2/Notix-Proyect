@@ -65,16 +65,18 @@ export default function PerfilPage() {
             <p style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '1rem' }}>
               Usa esta dirección en tu cliente MCP para conectar el asistente con tu cuenta.
             </p>
-            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'stretch', marginBottom: '0.75rem' }}>
+            <div className="nb-mcp-row" style={{ marginBottom: '0.75rem' }}>
               <input
                 id="mcp-url"
                 readOnly
                 value={urlMCP}
-                style={{ flex: 1, border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem', fontSize: '0.78rem', fontFamily: 'monospace', background: '#f8fafc', color: '#1e293b', overflowX: 'auto' }}
+                className="nb-input"
+                style={{ fontFamily: 'monospace', fontSize: '0.78rem', background: '#f8fafc', color: '#1e293b' }}
               />
               <button
                 onClick={copiarURL}
-                style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '6px', padding: '0.5rem 1rem', cursor: 'pointer', fontWeight: 600, fontSize: '0.875rem', whiteSpace: 'nowrap' }}
+                className="nb-btn-primario"
+                style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
               >
                 Copiar
               </button>
