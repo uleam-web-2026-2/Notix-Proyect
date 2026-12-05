@@ -18,24 +18,135 @@ import {
   esPropietario, puedeEditarTarea, puedeCambiarEstado,
   puedeGestionarColumnas, type ContextoTablero,
 } from '@/negocio/permisos'
-import { transicionesDesde, ETIQUETA_TRANSICION } from '@/negocio/transiciones'
+import { transicionesDesde } from '@/negocio/transiciones'
 import type { Tarea, EstadoTarea, AvisoWS, PrioridadTarea, Columna } from '@/types/api'
 import type { SugerenciaIA } from '@/api/ia'
 
 // ── helpers de presentación ───────────────────────────────────────────────────
 
 function estadoTexto(e: EstadoTarea) {
-  if (e === 'en_proceso') return { texto: 'En proceso', color: '#2563eb' }
-  if (e === 'completado')  return { texto: 'Completado',  color: '#16a34a' }
-  return                          { texto: 'Pendiente',   color: '#d97706' }
+  if (e === 'en_proceso') return { texto: 'En proceso', color: '#1d4ed8' }
+  if (e === 'completado')  return { texto: 'Completado',  color: '#15803d' }
+  return                          { texto: 'Pendiente',   color: '#b45309' }
 }
-function prioridadTexto(p: string) {
-  if (p === 'alta')  return { icono: '🔴', texto: 'Alta' }
-  if (p === 'media') return { icono: '🟡', texto: 'Media' }
-  return                    { icono: '🟢', texto: 'Baja' }
+function prioridadColor(p: string) {
+  if (p === 'alta')  return { texto: 'Alta',  color: '#b91c1c' }
+  if (p === 'media') return { texto: 'Media', color: '#92400e' }
+  return                    { texto: 'Baja',  color: '#166534' }
 }
 
-// ── Menú flotante ─────────────────────────────────────────────────────────────
+// ── Iconos SVG inline (sin dependencias) ─────────────────────────────────────
+
+function IconMas() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+      <circle cx="3" cy="8" r="1.5"/>
+      <circle cx="8" cy="8" r="1.5"/>
+      <circle cx="13" cy="8" r="1.5"/>
+    </svg>
+  )
+}
+function IconComentario() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 1H2a1 1 0 00-1 1v7a1 1 0 001 1h2l2 3 2-3h4a1 1 0 001-1V2a1 1 0 00-1-1z"/>
+    </svg>
+  )
+}
+function IconEditar() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M9.5 2.5l2 2-7 7H2.5v-2l7-7z"/>
+    </svg>
+  )
+}
+function IconEliminar() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M2 3.5h10M5 3.5V2.5a.5.5 0 01.5-.5h3a.5.5 0 01.5.5v1M5.5 6v4M8.5 6v4M3 3.5l.6 7.6a.5.5 0 00.5.4h5.8a.5.5 0 00.5-.4L11 3.5"/>
+    </svg>
+  )
+}
+function IconChevronLeft() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M10 3L5 8l5 5"/>
+    </svg>
+  )
+}
+function IconChevronRight() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M6 3l5 5-5 5"/>
+    </svg>
+  )
+}
+
+// ── Menú flotante con iconos ──────────────────────────────────────────────────
+
+function MenuFlotanteIconos({ items, onCerrar }: {
+  items: { label: string; icon: () => JSX.Element; peligro?: boolean; onClick: () => void }[]
+  onCerrar: () => void
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    function click(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) onCerrar()
+    }
+    document.addEventListener('mousedown', click)
+    return () => document.removeEventListener('mousedown', click)
+  }, [onCerrar])
+  return (
+    <div ref={ref} className="nb-menu">
+      {items.map(it => (
+        <button
+          key={it.label}
+          className={it.peligro ? 'peligro' : ''}
+          onClick={() => { it.onClick(); onCerrar() }}
+          style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+        >
+          <it.icon />
+          {it.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// ── Botón flecha (área táctil 44 px, visual 28 px) ───────────────────────────
+
+function BtnFlecha({ dir, columna, puedeEditar, onClick }: {
+  dir: 'prev' | 'next'
+  columna: { id: number; nombre: string } | null
+  puedeEditar: boolean
+  onClick: () => void
+}) {
+  const activo = !!columna && puedeEditar
+  const label = !puedeEditar
+    ? 'Solo puedes mover tus propias tareas'
+    : columna
+      ? dir === 'prev'
+        ? `Mover a la columna anterior: ${columna.nombre}`
+        : `Mover a la columna siguiente: ${columna.nombre}`
+      : dir === 'prev' ? 'Sin columna anterior' : 'Sin columna siguiente'
+
+  return (
+    /* Wrapper con área táctil 44 px, visual 28 px */
+    <button
+      className="nb-flecha-btn"
+      aria-label={label}
+      aria-disabled={!activo}
+      disabled={!activo}
+      onClick={activo ? onClick : undefined}
+      title={label}
+      style={{ opacity: activo ? 1 : 0.3 }}
+    >
+      {dir === 'prev' ? <IconChevronLeft /> : <IconChevronRight />}
+    </button>
+  )
+}
+
+// ── Menú flotante simple (reutilizado en la barra) ───────────────────────────
 
 function MenuFlotante({ items, onCerrar }: {
   items: { label: string; peligro?: boolean; onClick: () => void }[]
@@ -86,11 +197,22 @@ function TarjetaTarea({ tarea, ctx, columnas, onEdit, onDelete, onEstado, onMove
   const puedeEditar = puedeEditarTarea(ctx, tarea)
   const puedeEstado = puedeCambiarEstado(ctx)
   const [menuAbierto, setMenuAbierto] = useState(false)
+  const [menuEstado, setMenuEstado] = useState(false)
+  const refEstado = useRef<HTMLDivElement>(null)
+
+  // Cierra el menú de estado al hacer clic fuera
+  useEffect(() => {
+    function click(e: MouseEvent) {
+      if (refEstado.current && !refEstado.current.contains(e.target as Node)) setMenuEstado(false)
+    }
+    if (menuEstado) document.addEventListener('mousedown', click)
+    return () => document.removeEventListener('mousedown', click)
+  }, [menuEstado])
 
   // Columnas ordenadas para las flechas
   const colsOrdenadas = [...columnas].sort((a, b) => a.orden - b.orden)
-  const idxActual = colsOrdenadas.findIndex(c => c.id === tarea.columna_id)
-  const colAnterior = idxActual > 0 ? colsOrdenadas[idxActual - 1] : null
+  const idxActual   = colsOrdenadas.findIndex(c => c.id === tarea.columna_id)
+  const colAnterior  = idxActual > 0 ? colsOrdenadas[idxActual - 1] : null
   const colSiguiente = idxActual >= 0 && idxActual < colsOrdenadas.length - 1 ? colsOrdenadas[idxActual + 1] : null
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -100,147 +222,101 @@ function TarjetaTarea({ tarea, ctx, columnas, onEdit, onDelete, onEstado, onMove
   const dragStyle = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 }
 
   const { texto: estTexto, color: estColor } = estadoTexto(tarea.estado)
-  const { icono: priIcono, texto: priTexto } = prioridadTexto(tarea.prioridad)
+  const { texto: priTexto, color: priColor } = prioridadColor(tarea.prioridad)
+  const transiciones = transicionesDesde(tarea.estado)
 
-  // Menú ⋯: solo Comentarios, Editar, Eliminar (sin "Mover a…")
+  // Menú ⋯: Comentarios, Editar, Eliminar
   const itemsMenu = [
-    { label: '💬 Comentarios', onClick: () => onComentarios(tarea) },
-    ...(puedeEditar ? [{ label: '✏️ Editar', onClick: () => onEdit(tarea) }] : []),
-    ...(puedeEditar ? [{ label: '🗑 Eliminar', peligro: true, onClick: () => onDelete(tarea) }] : []),
+    { label: 'Comentarios', icon: IconComentario, onClick: () => onComentarios(tarea) },
+    ...(puedeEditar ? [{ label: 'Editar', icon: IconEditar, onClick: () => onEdit(tarea) }] : []),
+    ...(puedeEditar ? [{ label: 'Eliminar', icon: IconEliminar, peligro: true, onClick: () => onDelete(tarea) }] : []),
   ]
-
-  // Estilo botón flecha: habilitado vs deshabilitado
-  function estiloFlecha(habilitado: boolean) {
-    return {
-      width: '44px',
-      height: '44px',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      background: habilitado ? '#f1f5f9' : 'transparent',
-      border: `1px solid ${habilitado ? '#cbd5e1' : '#e2e8f0'}`,
-      borderRadius: '8px',
-      cursor: habilitado ? 'pointer' : 'not-allowed',
-      color: habilitado ? '#1e293b' : '#cbd5e1',
-      fontSize: '1rem',
-      flexShrink: 0,
-    } as React.CSSProperties
-  }
 
   return (
     <div ref={setNodeRef} style={dragStyle} className="nb-tarea">
-      {/* Título — área de arrastre en escritorio */}
-      <p
-        {...(puedeEditar ? { ...attributes, ...listeners } : {})}
-        className="nb-tarea-titulo"
-        style={{ cursor: puedeEditar ? 'grab' : 'default' }}
-      >
-        {tarea.titulo}
-      </p>
-
-      {/* Meta: estado + prioridad */}
-      <div className="nb-tarea-meta" style={{ marginBottom: '0.5rem' }}>
-        <span className="nb-badge" style={{ background: `${estColor}18`, color: estColor }}>
-          {estTexto}
-        </span>
-        <span className="nb-badge" style={{ background: '#f1f5f9', color: '#475569' }}>
-          {priIcono} {priTexto}
-        </span>
-      </div>
-
-      {/* Pie: flechas de mover + botón ⋯ */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-
-        {/* Flecha ◀ columna anterior */}
-        {puedeEditar ? (
+      {/* Fila 1: título + botón ⋯ */}
+      <div className="nb-tarea-fila1">
+        <p
+          {...(puedeEditar ? { ...attributes, ...listeners } : {})}
+          className="nb-tarea-titulo"
+          style={{ cursor: puedeEditar ? 'grab' : 'default' }}
+        >
+          {tarea.titulo}
+        </p>
+        {/* Botón ⋯: área táctil 44 px, visual 32 px */}
+        <div className="nb-tarea-mas">
           <button
-            style={estiloFlecha(!!colAnterior)}
-            aria-label={colAnterior ? `Mover a la columna anterior: ${colAnterior.nombre}` : 'Sin columna anterior'}
-            aria-disabled={!colAnterior}
-            disabled={!colAnterior}
-            onClick={() => colAnterior && onMover(tarea.id, colAnterior.id)}
-            title={colAnterior ? `← ${colAnterior.nombre}` : 'Sin columna anterior'}
+            className="nb-btn-mas"
+            aria-label="Opciones de la tarea"
+            onClick={() => setMenuAbierto(v => !v)}
           >
-            ◀
+            <IconMas />
           </button>
-        ) : (
-          <button
-            style={estiloFlecha(false)}
-            aria-label="Solo puedes mover tus propias tareas"
-            aria-disabled
-            disabled
-            title="Solo puedes mover tus propias tareas"
-          >
-            ◀
-          </button>
-        )}
-
-        {/* Flecha ▶ columna siguiente */}
-        {puedeEditar ? (
-          <button
-            style={estiloFlecha(!!colSiguiente)}
-            aria-label={colSiguiente ? `Mover a la columna siguiente: ${colSiguiente.nombre}` : 'Sin columna siguiente'}
-            aria-disabled={!colSiguiente}
-            disabled={!colSiguiente}
-            onClick={() => colSiguiente && onMover(tarea.id, colSiguiente.id)}
-            title={colSiguiente ? `${colSiguiente.nombre} →` : 'Sin columna siguiente'}
-          >
-            ▶
-          </button>
-        ) : (
-          <button
-            style={estiloFlecha(false)}
-            aria-label="Solo puedes mover tus propias tareas"
-            aria-disabled
-            disabled
-            title="Solo puedes mover tus propias tareas"
-          >
-            ▶
-          </button>
-        )}
-
-        {/* Cambiar estado: solo propietario, transiciones válidas */}
-        {puedeEstado && transicionesDesde(tarea.estado).length > 0 && (
-          <div style={{ position: 'relative', marginLeft: 'auto' }}>
-            {transicionesDesde(tarea.estado).map(dest => (
-              <button
-                key={dest}
-                onClick={() => onEstado(tarea, dest)}
-                title={ETIQUETA_TRANSICION[dest]}
-                aria-label={ETIQUETA_TRANSICION[dest]}
-                style={{
-                  background: 'none',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: '6px',
-                  padding: '0.2rem 0.5rem',
-                  fontSize: '0.72rem',
-                  cursor: 'pointer',
-                  color: '#475569',
-                  whiteSpace: 'nowrap',
-                  marginLeft: '0.2rem',
-                }}
-              >
-                {dest === 'en_proceso' ? '▶' : dest === 'completado' ? '✓' : '⏸'} {ETIQUETA_TRANSICION[dest]}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Menú ⋯ */}
-        <div className="nb-tarea-mas" style={{ marginLeft: puedeEstado ? '0.2rem' : 'auto' }}>
-          <button className="nb-btn-mas" aria-label="Opciones de la tarea" onClick={() => setMenuAbierto(v => !v)}>
-            ⋯
-          </button>
-          {menuAbierto && <MenuFlotante items={itemsMenu} onCerrar={() => setMenuAbierto(false)} />}
+          {menuAbierto && (
+            <MenuFlotanteIconos items={itemsMenu} onCerrar={() => setMenuAbierto(false)} />
+          )}
         </div>
       </div>
 
-      {/* Aviso si no puede editar */}
-      {!puedeEditar && (
-        <p style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.3rem', marginBottom: 0 }}>
-          Solo puedes mover tus propias tareas.
-        </p>
-      )}
+      {/* Fila 2: chips + flechas — todo en una línea */}
+      <div className="nb-tarea-pie">
+        {/* Chip de estado: botón para propietario, texto para colaborador */}
+        {puedeEstado && transiciones.length > 0 ? (
+          <div ref={refEstado} style={{ position: 'relative' }}>
+            <button
+              className="nb-chip nb-chip-btn"
+              style={{ background: `${estColor}1a`, color: estColor, borderColor: `${estColor}40` }}
+              onClick={() => setMenuEstado(v => !v)}
+              aria-label={`Estado: ${estTexto}. Toca para cambiar`}
+            >
+              {estTexto}
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" style={{ marginLeft: '3px', flexShrink: 0 }}>
+                <path d="M2 3.5l3 3 3-3" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </button>
+            {menuEstado && (
+              <div className="nb-menu" style={{ bottom: 'calc(100% + 4px)', top: 'auto', minWidth: '150px' }}>
+                {transiciones.map(dest => (
+                  <button key={dest} onClick={() => { onEstado(tarea, dest); setMenuEstado(false) }}>
+                    {estadoTexto(dest).texto}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <span
+            className="nb-chip"
+            style={{ background: `${estColor}1a`, color: estColor, borderColor: `${estColor}40` }}
+          >
+            {estTexto}
+          </span>
+        )}
+
+        {/* Chip de prioridad */}
+        <span
+          className="nb-chip"
+          style={{ background: `${priColor}1a`, color: priColor, borderColor: `${priColor}30` }}
+        >
+          {priTexto}
+        </span>
+
+        {/* Flechas: área táctil 44 px con padding, visual 28 px */}
+        <div className="nb-tarea-flechas">
+          <BtnFlecha
+            dir="prev"
+            columna={colAnterior}
+            puedeEditar={puedeEditar}
+            onClick={() => colAnterior && onMover(tarea.id, colAnterior.id)}
+          />
+          <BtnFlecha
+            dir="next"
+            columna={colSiguiente}
+            puedeEditar={puedeEditar}
+            onClick={() => colSiguiente && onMover(tarea.id, colSiguiente.id)}
+          />
+        </div>
+      </div>
     </div>
   )
 }

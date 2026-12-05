@@ -428,3 +428,130 @@ html, body {
   font-family: monospace;
   font-size: 0.78rem;
 }
+
+/* ── Tarjeta de tarea (rediseño compacto) ────────────────────────────────── */
+
+/* Sobreescribe el bloque anterior de .nb-tarea */
+.nb-tarea {
+  background: white;
+  border-radius: 10px;
+  padding: 12px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04);
+  user-select: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Fila 1: título + botón ⋯ */
+.nb-tarea-fila1 {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Título: 2 líneas máximo, puntos suspensivos */
+.nb-tarea-titulo {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--nb-txt);
+  line-height: 1.4;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+/* Botón ⋯: 32 px visual, 44 px táctil con padding */
+.nb-btn-mas {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 1px solid var(--nb-borde);
+  border-radius: 7px;
+  cursor: pointer;
+  color: var(--nb-txt2);
+  /* Área táctil extendida sin mover el diseño */
+  padding: 6px;
+  margin: -6px -6px 0 0;
+}
+.nb-btn-mas:hover { background: var(--nb-sup); }
+
+/* Fila 2: chips + flechas, una sola línea */
+.nb-tarea-pie {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+/* Chip de estado y prioridad */
+.nb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 100px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  flex-shrink: 0;
+}
+
+/* Chip como botón (propietario, cambio de estado) */
+.nb-chip-btn {
+  cursor: pointer;
+  background: none;
+  font-family: inherit;
+}
+.nb-chip-btn:hover { filter: brightness(0.92); }
+
+/* Flechas: área táctil 44 px, visual 28 px */
+.nb-tarea-flechas {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.nb-flecha-btn {
+  /* Área táctil 44 px */
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Visual 28 px: simulado con bordes y fondo en pseudo */
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--nb-txt2);
+  padding: 0;
+  flex-shrink: 0;
+  /* El área táctil no se superpone con el vecino porque
+     la fila es flex y cada botón ocupa exactamente su espacio */
+  border-radius: 8px;
+}
+.nb-flecha-btn:not(:disabled):hover {
+  color: var(--nb-acento);
+  background: rgba(37,99,235,0.07);
+}
+.nb-flecha-btn:disabled {
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
