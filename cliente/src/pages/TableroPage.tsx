@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   DndContext, type DragEndEvent, closestCenter,
-  PointerSensor, useSensor, useSensors, useDroppable,
+  PointerSensor, TouchSensor, useSensor, useSensors, useDroppable,
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -382,11 +382,11 @@ export default function TableroPage() {
     return Array.from(mapa.values()).sort((a, b) => a.orden - b.orden)
   })()
 
-  // Arrastre: solo con puntero fino (ratón/trackpad); en táctil se usan las flechas
+  // Arrastre: ratón y trackpad con PointerSensor; táctil con TouchSensor con retardo
+  // para no interferir con el scroll horizontal de las columnas en móvil.
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: { distance: 8 },
-    }),
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor,   { activationConstraint: { delay: 250, tolerance: 8 } }),
   )
 
   // ── Mutaciones ──────────────────────────────────────────────────────────────
@@ -408,13 +408,20 @@ export default function TableroPage() {
   }
 
   const crearT = useMutation({
-    mutationFn: (d: { titulo: string; columnaId: number }) => crearTarea({
-      titulo: d.titulo,
-      columna_id: d.columnaId,
-      contenido: inputContenido,
-      prioridad: inputPrioridad || 'media',
-      ...(inputFechaLimite ? { fecha_limite: inputFechaLimite } : {}),
-    }),
+    mutationFn: (d: { titulo: string; columnaId: number }) => {
+      // El input[type=date] devuelve "AAAA-MM-DD". El backend necesita
+      // RFC 3339 completo. Añadimos T00:00:00 en zona Ecuador (UTC-5).
+      const fechaISO = inputFechaLimite
+        ? `${inputFechaLimite}T00:00:00-05:00`
+        : undefined
+      return crearTarea({
+        titulo: d.titulo,
+        columna_id: d.columnaId,
+        contenido: inputContenido,
+        prioridad: inputPrioridad || 'media',
+        ...(fechaISO ? { fecha_limite: fechaISO } : {}),
+      })
+    },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['tareas', tableroId] }); setModalTarea(null) },
     onError: (err) => setErrorModal(err instanceof ApiError ? err.message : 'Error al crear la tarea.'),
   })
