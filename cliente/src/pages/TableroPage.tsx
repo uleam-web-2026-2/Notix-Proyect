@@ -90,6 +90,8 @@ export default function TableroPage() {
   const [inputNombre, setInputNombre] = useState('')
   const [inputTitulo, setInputTitulo] = useState('')
   const [inputContenido, setInputContenido] = useState('')
+  const [inputFechaLimite, setInputFechaLimite] = useState('')
+  const [inputPrioridad, setInputPrioridad] = useState('media')
   const [errorModal, setErrorModal] = useState('')
   const [mostrarAsistente, setMostrarAsistente] = useState(false)
   const [tareaComentarios, setTareaComentarios] = useState<number | null>(null)
@@ -229,7 +231,7 @@ export default function TableroPage() {
           </Link>
         )}
         {esDueno && (
-          <button onClick={() => { setMostrarAsistente(true); setModalTarea(null); setInputTitulo(''); setInputContenido(''); setErrorModal('') }}
+          <button onClick={() => { setMostrarAsistente(true); setModalTarea(null); setInputTitulo(''); setInputContenido(''); setInputFechaLimite(''); setInputPrioridad('media'); setErrorModal('') }}
             style={{ background: 'linear-gradient(135deg, #7c3aed, #2563eb)', color: 'white', border: 'none', borderRadius: '6px', padding: '0.375rem 0.875rem', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 600 }}>
             ✨ Crear tarea con IA
           </button>
@@ -325,7 +327,7 @@ export default function TableroPage() {
                     />
                   ))}
                 </SortableContext>
-                <button onClick={() => { setInputTitulo(''); setInputContenido(''); setErrorModal(''); setModalTarea({ tipo: 'crear', columnaId: col.id }) }}
+                <button onClick={() => { setInputTitulo(''); setInputContenido(''); setInputFechaLimite(''); setInputPrioridad('media'); setErrorModal(''); setModalTarea({ tipo: 'crear', columnaId: col.id }) }}
                   style={{ background: 'rgba(0,0,0,0.05)', border: '1px dashed #94a3b8', borderRadius: '6px', padding: '0.5rem', cursor: 'pointer', color: '#64748b', fontSize: '0.875rem' }}>
                   + Añadir tarea
                 </button>
@@ -367,6 +369,29 @@ export default function TableroPage() {
                 <textarea value={inputContenido} onChange={e => setInputContenido(e.target.value)} maxLength={5000} rows={3}
                   style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem', resize: 'vertical' }} />
               </div>
+              {modalTarea.tipo === 'crear' && (
+                <>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Prioridad</label>
+                    <select value={inputPrioridad} onChange={e => setInputPrioridad(e.target.value)}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem' }}>
+                      <option value="baja">🟢 Baja</option>
+                      <option value="media">🟡 Media</option>
+                      <option value="alta">🔴 Alta</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Fecha límite</label>
+                    <input type="date" value={inputFechaLimite} onChange={e => setInputFechaLimite(e.target.value)}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem' }} />
+                    {inputFechaLimite && (
+                      <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.25rem' }}>
+                        Sugerida por la IA — puedes cambiarla o borrarla.
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
               <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
                 <button onClick={() => setModalTarea(null)} style={{ background: 'none', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 1rem', cursor: 'pointer' }}>Cancelar</button>
                 <button
