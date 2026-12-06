@@ -39,6 +39,11 @@ export default function AsistentePanel({ onSugerencia, onCerrar }: Props) {
         <span style={{ fontSize: '0.875rem', fontWeight: 600, color: '#1e40af' }}>✨ Asistente de IA</span>
         <button onClick={onCerrar} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', fontSize: '0.875rem' }}>✕</button>
       </div>
+      {/* Aviso de privacidad: el PDF exige que el usuario sepa que sus datos pasan por un proveedor de IA */}
+      <p style={{ fontSize: '0.72rem', color: '#64748b', margin: '0 0 0.5rem', background: '#f0f9ff', borderRadius: '6px', padding: '0.4rem 0.5rem', border: '1px solid #bae6fd' }}>
+        🔒 La frase que escribas se envía a un proveedor de IA externo (Google Gemini o Groq). No enviamos tu nombre ni correo. Ver{' '}
+        <a href="/privacidad" target="_blank" style={{ color: '#2563eb' }}>aviso de privacidad</a>.
+      </p>
       <form onSubmit={handleEnviar} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
         <input value={texto} onChange={e => setTexto(e.target.value.slice(0, 300))} placeholder="Describe la tarea en una frase…" disabled={cargando}
           style={{ border: '1px solid #93c5fd', borderRadius: '6px', padding: '0.5rem', fontSize: '0.875rem', background: 'white' }} />
