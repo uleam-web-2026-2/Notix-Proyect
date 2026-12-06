@@ -23,12 +23,20 @@ export default function PagoPage() {
   const [mensaje, setMensaje] = useState('')
   const [aviso, setAviso] = useState<'pago_aprobado' | 'pago_rechazado' | ''>('')
 
-  const { data: tablero } = useQuery({ queryKey: ['tablero', tableroId], queryFn: () => getTablero(tableroId) })
-  const { data: pagoActual, isError: sinPagos } = useQuery({
+  const { data: tablero, isLoading: cargandoTablero, isError: errorTablero } = useQuery({ queryKey: ['tablero', tableroId], queryFn: () => getTablero(tableroId) })
+  const {
+    data: pagoActual,
+    isLoading: cargandoPago,
+    isError: errorConsultaPago,
+    error: detalleErrorPago,
+    refetch: recargarPago,
+  } = useQuery({
     queryKey: ['pago', tableroId],
     queryFn: () => getPago(tableroId),
     retry: false,
   })
+  const sinPagos = errorConsultaPago && detalleErrorPago instanceof ApiError && detalleErrorPago.status === 404
+  const errorPagoNoDisponible = errorConsultaPago && !sinPagos
 
   // Polling cada 3 s mientras el pago esté pendiente, hasta 2 minutos.
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -106,6 +114,16 @@ export default function PagoPage() {
       <main style={{ maxWidth: '480px', margin: '2rem auto', padding: '0 1rem' }}>
         <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '1.5rem' }}>Pago de tablero</h1>
 
+        {cargandoTablero && <p style={{ color: '#64748b' }}>Cargando tablero…</p>}
+        {errorTablero && <p role="alert" style={{ color: '#b91c1c' }}>No pudimos cargar el tablero. Inténtalo de nuevo.</p>}
+        {cargandoPago && <p style={{ color: '#64748b' }}>Consultando el estado del pago…</p>}
+        {errorPagoNoDisponible && (
+          <div role="alert" style={{ color: '#b91c1c', marginBottom: '1rem' }}>
+            <p>No pudimos consultar el estado del pago. Inténtalo de nuevo.</p>
+            <button onClick={() => { void recargarPago() }}>Reintentar</button>
+          </div>
+        )}
+
         {aviso && (
           <div role="status" style={{ padding: '0.75rem', borderRadius: '8px', marginBottom: '1rem', background: aviso === 'pago_aprobado' ? '#f0fdf4' : '#fef2f2', border: `1px solid ${aviso === 'pago_aprobado' ? '#86efac' : '#fca5a5'}`, color: aviso === 'pago_aprobado' ? '#15803d' : '#b91c1c' }}>
             {aviso === 'pago_aprobado' ? (
@@ -134,7 +152,7 @@ export default function PagoPage() {
         ) : (
           <>
             {/* Estado del último pago */}
-            {!sinPagos && pagoActual && (
+            {pagoActual && (
               <div style={{ background: 'white', borderRadius: '10px', padding: '1rem', marginBottom: '1rem', boxShadow: '0 1px 3px rgba(0,0,0,0.08)' }}>
                 <p style={{ fontSize: '0.875rem', color: '#64748b', marginBottom: '0.25rem' }}>Último pago:</p>
                 <p style={{ fontWeight: 600 }}>
@@ -157,36 +175,40 @@ export default function PagoPage() {
                 )}
               </div>
             )}
-            {sinPagos && <p style={{ color: '#64748b', fontSize: '0.875rem', marginBottom: '1rem' }}>Sin pagos registrados.</p>}
+            {!cargandoTablero && !errorTablero && !cargandoPago && !errorPagoNoDisponible && !pagoActual && (
+              <p style={{ color: '#64748b', fontSize: '0.875rem', marginBottom: '1rem' }}>Sin pagos registrados.</p>
+            )}
 
             {/* Formulario de pago de prueba */}
-            <div style={{ background: 'white', borderRadius: '12px', padding: '1.5rem', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
-              <h2 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '1rem' }}>Pago de prueba</h2>
-              <p style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '0.75rem' }}>
-                Tarjetas de demo:<br />
-                <code style={{ background: '#f1f5f9', padding: '0.1rem 0.3rem', borderRadius: '4px' }}>{TARJETA_APROBADA}</code> (se aprueba) ·{' '}
-                <code style={{ background: '#f1f5f9', padding: '0.1rem 0.3rem', borderRadius: '4px' }}>{TARJETA_RECHAZADA}</code> (se rechaza)
-              </p>
-              {mensaje && (
-                <p role="alert" style={{ color: '#b91c1c', fontSize: '0.875rem', marginBottom: '0.75rem' }}>{mensaje}</p>
-              )}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Número de tarjeta</label>
-                  <input value={tarjeta} onChange={e => setTarjeta(formatTarjeta(e.target.value))} placeholder="1234 5678 9012 3456" maxLength={19}
-                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem', fontFamily: 'monospace', letterSpacing: '0.1em' }} />
+            {!cargandoTablero && !errorTablero && !cargandoPago && !errorPagoNoDisponible && (
+              <div style={{ background: 'white', borderRadius: '12px', padding: '1.5rem', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
+                <h2 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '1rem' }}>Pago de prueba</h2>
+                <p style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '0.75rem' }}>
+                  Tarjetas de demo:<br />
+                  <code style={{ background: '#f1f5f9', padding: '0.1rem 0.3rem', borderRadius: '4px' }}>{TARJETA_APROBADA}</code> (se aprueba) ·{' '}
+                  <code style={{ background: '#f1f5f9', padding: '0.1rem 0.3rem', borderRadius: '4px' }}>{TARJETA_RECHAZADA}</code> (se rechaza)
+                </p>
+                {mensaje && (
+                  <p role="alert" style={{ color: '#b91c1c', fontSize: '0.875rem', marginBottom: '0.75rem' }}>{mensaje}</p>
+                )}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Número de tarjeta</label>
+                    <input value={tarjeta} onChange={e => setTarjeta(formatTarjeta(e.target.value))} placeholder="1234 5678 9012 3456" maxLength={19}
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem', fontFamily: 'monospace', letterSpacing: '0.1em' }} />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Cupón (opcional)</label>
+                    <input value={cupon} onChange={e => setCupon(e.target.value.toUpperCase())} placeholder="BIENVENIDA10"
+                      style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem' }} />
+                  </div>
+                  <button onClick={() => hacerPago.mutate()} disabled={hacerPago.isPending || !tarjeta}
+                    style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', padding: '0.75rem', fontWeight: 600, opacity: hacerPago.isPending || !tarjeta ? 0.6 : 1 }}>
+                    {hacerPago.isPending ? 'Procesando…' : 'Pagar (100 centavos)'}
+                  </button>
                 </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Cupón (opcional)</label>
-                  <input value={cupon} onChange={e => setCupon(e.target.value.toUpperCase())} placeholder="BIENVENIDA10"
-                    style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem' }} />
-                </div>
-                <button onClick={() => hacerPago.mutate()} disabled={hacerPago.isPending || !tarjeta}
-                  style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', padding: '0.75rem', fontWeight: 600, opacity: hacerPago.isPending || !tarjeta ? 0.6 : 1 }}>
-                  {hacerPago.isPending ? 'Procesando…' : 'Pagar (100 centavos)'}
-                </button>
               </div>
-            </div>
+            )}
           </>
         )}
       </main>

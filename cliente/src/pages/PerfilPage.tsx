@@ -7,7 +7,7 @@ export default function PerfilPage() {
   const sesion = obtenerUsuario()
   const navegar = useNavigate()
   const token = obtenerToken()
-  const { data: usuario, isLoading } = useQuery({
+  const { data: usuario, isLoading, isError } = useQuery({
     queryKey: ['usuario', sesion?.id],
     queryFn: () => getUsuario(sesion!.id),
     enabled: !!sesion?.id,
@@ -38,7 +38,8 @@ export default function PerfilPage() {
       <main style={{ maxWidth: '480px', margin: '2rem auto', padding: '0 1rem' }}>
         <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '1.5rem' }}>Mi perfil</h1>
         {isLoading && <p style={{ color: '#64748b' }}>Cargando perfil…</p>}
-        {!isLoading && usuario && (
+        {isError && <p role="alert" style={{ color: '#b91c1c' }}>No pudimos cargar tu perfil. Inténtalo de nuevo.</p>}
+        {!isLoading && !isError && usuario && (
           <div style={{ background: 'white', borderRadius: '12px', padding: '1.5rem', boxShadow: '0 2px 8px rgba(0,0,0,0.08)', marginBottom: '1.5rem' }}>
             <dl style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '0.75rem', fontSize: '0.9rem' }}>
               <dt style={{ color: '#64748b', fontWeight: 500 }}>Nombre</dt>
