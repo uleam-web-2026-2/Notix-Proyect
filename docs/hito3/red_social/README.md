@@ -22,6 +22,6 @@
 
 | Evidencia | Archivo de captura |
 |---|---|
-| Estadísticas de la publicación en la red social |![Estadísticas-Insta](Estadísticas-Insta.jpg) |
-| Analítica web |![Estadísticas1-Tool](Estadísticas1-Tool.jpg) / ![Estadísticas2-Tool](Estadísticas2-Tool.jpg) |
+| Estadísticas de la publicación en la red social | ![Estadísticas-Insta](./Estadi%CC%81sticas-Insta.jpg) |
+| Analítica web | ![Estadísticas1-Tool](./Estadi%CC%81sticas1-Tool.jpg) / ![Estadísticas2-Tool](./Estadi%CC%81sticas2-Tool.jpg) |
 | Consulta del embudo | |
