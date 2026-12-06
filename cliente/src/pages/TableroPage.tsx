@@ -179,11 +179,19 @@ function TarjetaTarea({ tarea, ctx, columnas, onEdit, onDelete, onEstado, onMove
 
   // Cierra el menú de estado al hacer clic fuera
   useEffect(() => {
-    function click(e: MouseEvent) {
-      if (refEstado.current && !refEstado.current.contains(e.target as Node)) setMenuEstado(false)
+    // Usa 'click' con setTimeout para que en móvil el tap en un item del menú
+    // se procese ANTES de que el listener de cierre lo detecte como "click fuera".
+    // Con 'mousedown' en táctil, el cierre se dispara antes del click del item.
+    function handleClickFuera(e: MouseEvent) {
+      if (refEstado.current && !refEstado.current.contains(e.target as Node)) {
+        setMenuEstado(false)
+      }
     }
-    if (menuEstado) document.addEventListener('mousedown', click)
-    return () => document.removeEventListener('mousedown', click)
+    if (menuEstado) {
+      const id = setTimeout(() => document.addEventListener('click', handleClickFuera), 0)
+      return () => { clearTimeout(id); document.removeEventListener('click', handleClickFuera) }
+    }
+    return undefined
   }, [menuEstado])
 
   // Columnas ordenadas para las flechas
@@ -252,9 +260,16 @@ function TarjetaTarea({ tarea, ctx, columnas, onEdit, onDelete, onEstado, onMove
               </svg>
             </button>
             {menuEstado && (
-              <div className="nb-menu" style={{ bottom: 'calc(100% + 4px)', top: 'auto', minWidth: '150px' }}>
+              <div
+                className="nb-menu"
+                style={{ bottom: 'calc(100% + 4px)', top: 'auto', right: 'auto', left: 0, minWidth: '150px', zIndex: 200 }}
+              >
                 {transiciones.map(dest => (
-                  <button key={dest} onClick={() => { onEstado(tarea, dest); setMenuEstado(false) }}>
+                  <button
+                    key={dest}
+                    onPointerDown={e => e.stopPropagation()}
+                    onClick={() => { onEstado(tarea, dest); setMenuEstado(false) }}
+                  >
                     {estadoTexto(dest).texto}
                   </button>
                 ))}
