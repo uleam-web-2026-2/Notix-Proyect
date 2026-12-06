@@ -149,5 +149,71 @@ func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRep
 	// puede hacer varias peticiones seguidas).
 	mux.Handle("/mcp", herramientas.Manejador(herramientas.Nuevo(tareaService), authService))
 
+	// Hito 3 · Embudo: resumen para evidencia del criterio 1.4.
+	// Devuelve conteos agrupados por origen; sin datos personales.
+	// Solo requiere sesión válida (cualquier rol).
+	mux.Handle("GET /embudo/resumen", middleware.RequireAuth(authService, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		type filaPorOrigen struct {
+			Origen       string `json:"origen"`
+			Llegaron     int64  `json:"llegaron"`
+			ConOperacion int64  `json:"completaron_con_cupon"`
+		}
+		type filaReciente struct {
+			Origen       string  `json:"origen"`
+			RegistradoEn string  `json:"registrado_en"`
+			OperacionEn  *string `json:"operacion_en"`
+		}
+
+		// Totales globales
+		var totalLlegaron, totalConOp int64
+		db.Raw(`SELECT COUNT(*) FROM eventos_embudo`).Scan(&totalLlegaron)
+		db.Raw(`SELECT COUNT(*) FROM eventos_embudo WHERE operacion_en IS NOT NULL`).Scan(&totalConOp)
+
+		// Por origen
+		var porOrigen []filaPorOrigen
+		db.Raw(`SELECT origen,
+			COUNT(*) AS llegaron,
+			COUNT(operacion_en) AS con_operacion
+			FROM eventos_embudo
+			GROUP BY origen ORDER BY llegaron DESC`).Scan(&porOrigen)
+
+		// Últimas 20 filas (sin nombre ni correo)
+		var recientes []filaReciente
+		db.Raw(`SELECT origen,
+			TO_CHAR(registrado_en AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD HH24:MI') AS registrado_en,
+			CASE WHEN operacion_en IS NOT NULL
+				THEN TO_CHAR(operacion_en AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD HH24:MI')
+				ELSE NULL END AS operacion_en
+			FROM eventos_embudo
+			ORDER BY registrado_en DESC LIMIT 20`).Scan(&recientes)
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+
+		fmt.Fprintf(w, `{"total":{"llegaron":%d,"completaron_con_cupon":%d},"por_origen":[`,
+			totalLlegaron, totalConOp)
+		for i, f := range porOrigen {
+			if i > 0 {
+				fmt.Fprint(w, ",")
+			}
+			fmt.Fprintf(w, `{"origen":%q,"llegaron":%d,"completaron_con_cupon":%d}`,
+				f.Origen, f.Llegaron, f.ConOperacion)
+		}
+		fmt.Fprint(w, `],"ultimos_registros":[`)
+		for i, u := range recientes {
+			if i > 0 {
+				fmt.Fprint(w, ",")
+			}
+			if u.OperacionEn != nil {
+				fmt.Fprintf(w, `{"origen":%q,"registrado_en":%q,"operacion_en":%q}`,
+					u.Origen, u.RegistradoEn, *u.OperacionEn)
+			} else {
+				fmt.Fprintf(w, `{"origen":%q,"registrado_en":%q,"operacion_en":null}`,
+					u.Origen, u.RegistradoEn)
+			}
+		}
+		fmt.Fprint(w, `]}`)
+	})))
+
 	return middleware.LogRequests(log.Default(), withCORS(cfg.CORSOrigen, chimid.ClientIPFromRemoteAddr(mux)))
 }
