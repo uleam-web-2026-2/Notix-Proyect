@@ -494,7 +494,7 @@ html, body {
   gap: 5px;
   min-width: 0;
   flex-wrap: nowrap;
-  overflow: hidden;
+  /* sin overflow: hidden — el menú de estado necesita salir del contenedor */
 }
 
 /* Chip de estado y prioridad */

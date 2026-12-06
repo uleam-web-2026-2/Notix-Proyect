@@ -251,6 +251,7 @@ function TarjetaTarea({ tarea, ctx, columnas, onEdit, onDelete, onEstado, onMove
             <button
               className="nb-chip nb-chip-btn"
               style={{ background: `${estColor}1a`, color: estColor, borderColor: `${estColor}40` }}
+              onPointerDown={e => e.stopPropagation()} /* evita que DnD capture el toque */
               onClick={() => setMenuEstado(v => !v)}
               aria-label={`Estado: ${estTexto}. Toca para cambiar`}
             >
@@ -262,7 +263,7 @@ function TarjetaTarea({ tarea, ctx, columnas, onEdit, onDelete, onEstado, onMove
             {menuEstado && (
               <div
                 className="nb-menu"
-                style={{ bottom: 'calc(100% + 4px)', top: 'auto', right: 'auto', left: 0, minWidth: '150px', zIndex: 200 }}
+                style={{ top: 'calc(100% + 4px)', bottom: 'auto', right: 'auto', left: 0, minWidth: '150px', zIndex: 200 }}
               >
                 {transiciones.map(dest => (
                   <button
