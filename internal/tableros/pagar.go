@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Servicio contiene las reglas de negocio del pago de tableros.
@@ -45,7 +46,7 @@ func (s *Servicio) Pagar(tableroID, userID uint, tarjeta, cupon string) (Solicit
 	}
 	// Un pago a la vez: si ya hay uno pendiente o aprobado, no se pide otro.
 	ultima, err := s.pagos.UltimaSolicitud(tableroID)
-	if err == nil && ultima.Estado != PagoRechazado {
+	if err == nil && ultima.Estado != PagoRechazado && ultima.Estado != PagoVencido && ultima.Estado != PagoAnulado {
 		return ultima, ErrPagoEnCurso
 	}
 	if err != nil && !errors.Is(err, ErrSinPagos) {
@@ -54,6 +55,7 @@ func (s *Servicio) Pagar(tableroID, userID uint, tarjeta, cupon string) (Solicit
 	sol := SolicitudPago{
 		TableroID: tableroID,
 		Clave:     rand.Text(), // la clave de idempotencia: única por pago
+		Metodo:    MetodoTarjeta,
 		Monto:     PrecioPorTablero,
 		Cupon:     strings.ToUpper(strings.TrimSpace(cupon)),
 		Estado:    PagoPendiente,
@@ -69,6 +71,97 @@ func (s *Servicio) Pagar(tableroID, userID uint, tarjeta, cupon string) (Solicit
 		return SolicitudPago{}, err
 	}
 	return sol, nil
+}
+
+// PagarConMetodo crea una solicitud simulada en la API para el efectivo local.
+// Las solicitudes con tarjeta conservan el flujo existente hacia pagos/.
+func (s *Servicio) PagarConMetodo(tableroID, userID uint, metodo, tarjeta, cupon string) (SolicitudPago, error) {
+	metodo = strings.ToLower(strings.TrimSpace(metodo))
+	if metodo == "" || metodo == MetodoTarjeta {
+		return s.Pagar(tableroID, userID, tarjeta, cupon)
+	}
+	if metodo != MetodoEfectivo {
+		return SolicitudPago{}, fmt.Errorf("%w: método de pago no admitido", ErrInvalido)
+	}
+	locales, ok := s.pagos.(RepositorioPagosLocales)
+	if !ok {
+		return SolicitudPago{}, fmt.Errorf("%w: pagos locales no configurados", ErrInvalido)
+	}
+	t, err := s.repo.Buscar(tableroID)
+	if err != nil {
+		return SolicitudPago{}, err
+	}
+	if t.CreadorID != userID {
+		return SolicitudPago{}, ErrNoEsSuyo
+	}
+	if !PuedePasar(t.Plan, PlanPro) {
+		return SolicitudPago{}, fmt.Errorf("%w: un tablero en plan %s no se puede pagar", ErrTransicion, t.Plan)
+	}
+	ultima, err := s.pagos.UltimaSolicitud(tableroID)
+	if err == nil && ultima.Estado != PagoRechazado && ultima.Estado != PagoVencido && ultima.Estado != PagoAnulado {
+		return ultima, ErrPagoEnCurso
+	}
+	if err != nil && !errors.Is(err, ErrSinPagos) {
+		return SolicitudPago{}, err
+	}
+	ahora := time.Now()
+	expira := ahora.Add(2 * time.Hour)
+	clave := rand.Text()
+	sol := SolicitudPago{
+		TableroID:  tableroID,
+		Clave:      clave,
+		Referencia: "EF-" + clave,
+		Metodo:     MetodoEfectivo,
+		Monto:      PrecioPorTablero,
+		Cupon:      strings.ToUpper(strings.TrimSpace(cupon)),
+		Estado:     PagoPendiente,
+		CreadaEn:   ahora,
+		ExpiraEn:   &expira,
+	}
+	if err := locales.CrearPagoLocal(&sol); err != nil {
+		return SolicitudPago{}, err
+	}
+	time.AfterFunc(time.Until(expira), func() {
+		_ = locales.VencerPago(sol.Clave, time.Now())
+	})
+	return sol, nil
+}
+
+// ConfirmarEfectivo acredita el pago local solo cuando el propietario lo confirma.
+// No recibe comprobante porque el pago en efectivo no tiene número de voucher.
+func (s *Servicio) ConfirmarEfectivo(tableroID, userID uint) (SolicitudPago, error) {
+	locales, ok := s.pagos.(RepositorioPagosLocales)
+	if !ok {
+		return SolicitudPago{}, fmt.Errorf("%w: pagos locales no configurados", ErrInvalido)
+	}
+	sol, err := locales.ConfirmarPagoLocal(tableroID, userID, "", time.Now())
+	if err != nil {
+		return SolicitudPago{}, err
+	}
+	t, err := s.repo.Buscar(tableroID)
+	if err != nil {
+		return SolicitudPago{}, err
+	}
+	if t.Plan != PlanPro {
+		t.Plan = PlanPro
+		if err := s.repo.Guardar(&t); err != nil {
+			return SolicitudPago{}, err
+		}
+	}
+	if s.avisos != nil {
+		s.avisos.Enviar(fmt.Sprint(t.CreadorID), AvisoTablero("pago_aprobado", t.ID, t.Plan))
+	}
+	return sol, nil
+}
+
+// CancelarPago anula la solicitud pendiente del tablero. La solicitud queda
+// persistida para que una confirmación tardía no pueda cambiarla a aprobada.
+func (s *Servicio) CancelarPago(tableroID, userID uint) (SolicitudPago, error) {
+	locales, ok := s.pagos.(RepositorioPagosLocales)
+	if !ok {
+		return SolicitudPago{}, fmt.Errorf("%w: pagos locales no configurados", ErrInvalido)
+	}
+	return locales.CancelarPago(tableroID, userID, time.Now())
 }
 
 // VerPago devuelve la última solicitud de pago de un tablero del usuario.
@@ -92,6 +185,12 @@ func (s *Servicio) ResolverPago(r CobroResuelto) error {
 	sol, cambio, err := s.pagos.ResolverSolicitud(r)
 	if err != nil {
 		return err
+	}
+	if sol.Estado == PagoAnulado {
+		return ErrPagoAnulado
+	}
+	if sol.Estado == PagoVencido {
+		return ErrPagoVencido
 	}
 	t, err := s.repo.Buscar(sol.TableroID)
 	if err != nil {

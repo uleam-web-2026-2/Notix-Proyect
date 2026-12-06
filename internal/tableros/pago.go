@@ -26,6 +26,11 @@ const (
 	PagoPendiente = "pendiente"
 	PagoAprobado  = "aprobado"
 	PagoRechazado = "rechazado"
+	PagoVencido   = "vencido"
+	PagoAnulado   = "anulado"
+
+	MetodoTarjeta  = "tarjeta"
+	MetodoEfectivo = "efectivo"
 )
 
 var (
@@ -35,6 +40,8 @@ var (
 	ErrNoExiste    = errors.New("no existe")
 	ErrTransicion  = errors.New("transición no permitida")
 	ErrInvalido    = errors.New("dato inválido")
+	ErrPagoVencido = errors.New("el pago venció")
+	ErrPagoAnulado = errors.New("el pago fue anulado")
 )
 
 // SolicitudPago es lo que la API recuerda de cada cobro que pidió.
@@ -42,13 +49,17 @@ var (
 type SolicitudPago struct {
 	ID           uint
 	TableroID    uint
-	Clave        string    `gorm:"uniqueIndex"` // la clave de idempotencia
-	Monto        int       // centavos, antes del cupón
+	Clave        string `gorm:"uniqueIndex"` // la clave de idempotencia
+	Metodo       string `gorm:"type:varchar(20);not null;default:'tarjeta'"`
+	Referencia   string `gorm:"type:varchar(40)"`
+	Comprobante  string `gorm:"type:varchar(120)"`
+	Monto        int    // centavos, antes del cupón
 	Cupon        string
-	Estado       string // pendiente, aprobado o rechazado
-	MontoCobrado int    // centavos, lo que respondió pagos
-	Motivo       string // si se rechazó, por qué
-	CreadaEn     time.Time
+	Estado       string    // pendiente, aprobado o rechazado
+	MontoCobrado int       // centavos, lo que respondió pagos
+	Motivo       string    // si se rechazó, por qué
+	CreadaEn     time.Time `gorm:"autoCreateTime"`
+	ExpiraEn     *time.Time
 }
 
 func (SolicitudPago) TableName() string { return "solicitudes_pago" }
@@ -89,6 +100,15 @@ type RepositorioPagos interface {
 	// ResolverSolicitud anota la respuesta de pagos solo si la solicitud
 	// seguía pendiente. Devuelve la solicitud y si cambió.
 	ResolverSolicitud(r CobroResuelto) (SolicitudPago, bool, error)
+}
+
+// RepositorioPagosLocales extiende el repositorio para pagos confirmados en la
+// API principal. El microservicio de tarjetas no participa en estas operaciones.
+type RepositorioPagosLocales interface {
+	CrearPagoLocal(s *SolicitudPago) error
+	ConfirmarPagoLocal(tableroID, usuarioID uint, comprobante string, ahora time.Time) (SolicitudPago, error)
+	CancelarPago(tableroID, usuarioID uint, ahora time.Time) (SolicitudPago, error)
+	VencerPago(clave string, ahora time.Time) error
 }
 
 // RepositorioTableros es lo que el servicio necesita para leer y guardar tableros.
