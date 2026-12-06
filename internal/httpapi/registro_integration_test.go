@@ -43,15 +43,28 @@ func abrirBaseDeRegistro(t *testing.T) (*gorm.DB, func()) {
 		t.Fatalf("get connection pool: %v", err)
 	}
 
-	// Las migraciones 0001/0002 tocan cuentas y referencian usuarios:
-	// si la base está vacía (CI), se crean primero. Idempotente.
-	if err := db.AutoMigrate(&models.Usuario{}, &models.Cuenta{}); err != nil {
-		t.Fatalf("crear tablas base: %v", err)
+	// El esquema completo existe antes de aplicar las migraciones de permisos.
+	if _, err := database.MigrateAndSeed(db); err != nil {
+		t.Fatalf("crear tablas base y cola: %v", err)
 	}
 
-	// El rol de la API debe existir para los GRANT de las migraciones.
-	// Si ya existe, el CREATE falla y se ignora.
-	_, _ = sqlDB.Exec("CREATE ROLE notix_api")
+	for _, role := range []struct {
+		name string
+		sql  string
+	}{
+		{name: "notix_api", sql: "CREATE ROLE notix_api"},
+		{name: "pagos_cola", sql: "CREATE ROLE pagos_cola"},
+	} {
+		var exists bool
+		if err := sqlDB.QueryRow("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)", role.name).Scan(&exists); err != nil {
+			t.Fatalf("consultar rol %s: %v", role.name, err)
+		}
+		if !exists {
+			if _, err := sqlDB.Exec(role.sql); err != nil {
+				t.Fatalf("crear rol %s: %v", role.name, err)
+			}
+		}
+	}
 	if err := migrations.Run(context.Background(), sqlDB, "notix_api"); err != nil {
 		sqlDB.Close()
 		t.Fatalf("run SQL migrations: %v", err)

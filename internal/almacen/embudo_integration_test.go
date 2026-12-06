@@ -96,11 +96,26 @@ func TestMarcarOperacionUnaSolaVez(t *testing.T) {
 // todavía no existe (idempotente).
 func asegurarEmbudo(t *testing.T, g *gorm.DB, sqlDB *sql.DB) {
 	t.Helper()
-	// 0002 referencia usuarios: en una base vacía hay que crearla primero.
-	if err := g.AutoMigrate(&models.Usuario{}); err != nil {
-		t.Fatalf("crear usuarios: %v", err)
+	if _, err := database.MigrateAndSeed(g); err != nil {
+		t.Fatalf("crear tablas base y cola: %v", err)
 	}
-	_, _ = sqlDB.Exec("CREATE ROLE notix_api") // puede fallar si ya existe
+	for _, role := range []struct {
+		name string
+		sql  string
+	}{
+		{name: "notix_api", sql: "CREATE ROLE notix_api"},
+		{name: "pagos_cola", sql: "CREATE ROLE pagos_cola"},
+	} {
+		var exists bool
+		if err := sqlDB.QueryRow("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)", role.name).Scan(&exists); err != nil {
+			t.Fatalf("consultar rol %s: %v", role.name, err)
+		}
+		if !exists {
+			if _, err := sqlDB.Exec(role.sql); err != nil {
+				t.Fatalf("crear rol %s: %v", role.name, err)
+			}
+		}
+	}
 	if err := migrations.Run(context.Background(), sqlDB, "notix_api"); err != nil {
 		t.Fatalf("run SQL migrations: %v", err)
 	}

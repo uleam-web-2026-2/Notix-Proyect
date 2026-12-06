@@ -30,19 +30,32 @@ Los datos de analítica son agregados y no se vinculan a ningún usuario.
 ## Inteligencia artificial
 
 Notix cuenta con un asistente que convierte una frase en texto libre en una
-tarea sugerida. Cuando utilizas esta función, **solo se envía al proveedor de
-IA el texto que escribes en ese campo**: no se envía tu nombre, correo,
-identificador de usuario ni ningún otro dato personal.
+tarea sugerida. Cuando utilizas esta función, se envían al proveedor
+configurado la frase que escribes y los nombres de los tableros y columnas
+disponibles, que el modelo usa como contexto. No se envían tu nombre, correo ni
+identificador de cuenta. Evita incluir información personal o confidencial en
+la frase y en los nombres de tableros y columnas.
 
-El procesamiento lo realiza un proveedor externo (Google Gemini o Groq, según
-la configuración activa) mediante su API. En el nivel de uso gratuito, **el
-proveedor puede utilizar el texto enviado para mejorar sus propios modelos y
-servicios**, según sus propias políticas de privacidad:
+El procesamiento lo realiza un solo proveedor externo (Google Gemini o Groq,
+según la configuración activa) mediante su API. El tratamiento depende del
+proveedor, del servicio y del plan activo:
 
-- Google Gemini: https://ai.google.dev/gemini-api/terms
-- Groq: https://groq.com/privacy-policy/
+- Google Gemini API sin pago: Google indica que puede utilizar las entradas y
+  respuestas para mejorar y desarrollar sus productos y tecnologías de
+  aprendizaje automático; revisores humanos pueden leerlas y procesarlas.
+  Google indica que en sus servicios pagados no usa las entradas ni respuestas
+  para mejorar sus productos. Términos vigentes:
+  https://ai.google.dev/gemini-api/terms
+- GroqCloud: el acuerdo vigente indica que Groq no usa entradas ni respuestas
+  para entrenar o ajustar modelos salvo autorización o instrucción explícita.
+  Puede acceder a ellas cuando sea necesario para prestar el servicio, seguir
+  las instrucciones o permisos del cliente, cumplir la ley, asegurar el
+  funcionamiento fiable o comprobar el cumplimiento de su política de uso.
+  También pueden aplicar los términos del modelo elegido.
+  Acuerdo vigente: https://console.groq.com/docs/legal/services-agreement.
 
-Si no deseas que tu texto sea procesado en esas condiciones, puedes llenar
+Si no deseas enviar tu frase y el contexto de tableros y columnas al proveedor,
+puedes llenar
 el formulario de creación de tareas directamente, sin usar el asistente.
 El asistente **no guarda** la frase ni la sugerencia.
 

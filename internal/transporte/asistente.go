@@ -20,8 +20,8 @@ import (
 // POST /tareas de siempre.
 type AsistenteHTTP struct {
 	Modelo     asistente.Modelo
-	Espera     time.Duration                                    // tiempo máximo para el modelo
-	Limite     int                                              // llamadas por usuario y por hora (el hito pide 20 o menos)
+	Espera     time.Duration                                      // tiempo máximo para el modelo
+	Limite     int                                                // llamadas por usuario y por hora (el hito pide 20 o menos)
 	ColumnasDe func(userID uint) func() ([]models.Columna, error) // columnas del usuario autenticado
 }
 
@@ -56,7 +56,7 @@ func (h *AsistenteHTTP) interpretar(w http.ResponseWriter, r *http.Request) {
 	p, _ := middleware.PrincipalFrom(r.Context())
 
 	// Cada petición crea su propio Asistente con las columnas del usuario autenticado.
-	// Al modelo se le envía solo la frase: sin nombre ni correo de la persona.
+	// El modelo recibe la frase y los nombres de tableros y columnas, no los datos de cuenta.
 	ayudante := asistente.Nuevo(h.Modelo, h.ColumnasDe(p.UserID), h.Espera)
 
 	inicio := time.Now()

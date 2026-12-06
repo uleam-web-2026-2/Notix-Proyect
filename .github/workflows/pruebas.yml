@@ -29,15 +29,21 @@ jobs:
       RUN_DB_INTEGRATION: "true"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Gitleaks
+        run: |
+          go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          gitleaks git --redact
       # Hito 3: las migraciones SQL otorgan permisos al rol de la API;
       # en CI ese rol existe con el nombre por defecto, sin permisos reales.
       - name: crear rol de la API para las pruebas
         run: |
           sudo apt-get install -y postgresql-client
-          psql -h localhost -U postgres -d notix -c "CREATE ROLE notix_api"
+          psql -h localhost -U postgres -d notix -c "CREATE ROLE notix_api; CREATE ROLE pagos_cola"
         env:
           PGPASSWORD: postgres
       - run: go test ./... -v

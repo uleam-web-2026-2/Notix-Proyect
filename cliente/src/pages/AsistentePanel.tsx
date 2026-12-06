@@ -41,7 +41,7 @@ export default function AsistentePanel({ onSugerencia, onCerrar }: Props) {
       </div>
       {/* Aviso de privacidad: el PDF exige que el usuario sepa que sus datos pasan por un proveedor de IA */}
       <p style={{ fontSize: '0.72rem', color: '#64748b', margin: '0 0 0.5rem', background: '#f0f9ff', borderRadius: '6px', padding: '0.4rem 0.5rem', border: '1px solid #bae6fd' }}>
-        🔒 La frase que escribas se envía a un proveedor de IA externo (Google Gemini o Groq). No enviamos tu nombre ni correo. Ver{' '}
+        🔒 Se envía tu frase y el contexto con nombres de tableros y columnas a un proveedor externo (Gemini o Groq). No incluyas datos personales o confidenciales. Ver{' '}
         <a href="/privacidad" target="_blank" style={{ color: '#2563eb' }}>aviso de privacidad</a>.
       </p>
       <form onSubmit={handleEnviar} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>

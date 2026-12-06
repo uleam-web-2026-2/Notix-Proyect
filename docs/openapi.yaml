@@ -27,6 +27,8 @@ tags:
     description: Pago de tableros vía cola de mensajes y microservicio de pagos.
   - name: Reportes
     description: Reportes de tableros por GraphQL (solo propietario).
+  - name: Analítica
+    description: Resumen de registros y operaciones con cupón.
 security:
   - bearerAuth: []
 paths:
@@ -120,6 +122,64 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
+  /embudo/resumen:
+    get:
+      operationId: resumenEmbudo
+      tags: [Analítica]
+      summary: Resumir registros y operaciones con cupón por origen
+      description: >-
+        Cuenta filas del embudo, una por usuario registrado. No cuenta
+        visitantes anónimos ni reemplaza las métricas de visitas de Cloudflare.
+        Las horas se muestran en la zona horaria de Ecuador.
+      responses:
+        "200":
+          description: Conteos y hasta 20 registros recientes, sin nombre ni correo.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, por_origen, ultimos_registros]
+                properties:
+                  total:
+                    type: object
+                    required: [registros, operaciones_con_cupon]
+                    properties:
+                      registros: { type: integer, minimum: 0 }
+                      operaciones_con_cupon: { type: integer, minimum: 0 }
+                  por_origen:
+                    type: array
+                    items:
+                      type: object
+                      required: [origen, registros, operaciones_con_cupon]
+                      properties:
+                        origen: { type: string }
+                        registros: { type: integer, minimum: 0 }
+                        operaciones_con_cupon: { type: integer, minimum: 0 }
+                  ultimos_registros:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [origen, llegada_en, registrado_en, operacion_en]
+                      properties:
+                        origen: { type: string }
+                        llegada_en: { type: string }
+                        registrado_en: { type: string }
+                        operacion_en:
+                          anyOf:
+                            - type: string
+                            - type: "null"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          description: No se pudo consultar el resumen del embudo.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: { type: string }
   /tableros/{tableroID}/tareas:
     parameters:
       - $ref: "#/components/parameters/TableroID"

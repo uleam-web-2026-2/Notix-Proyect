@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -149,71 +151,81 @@ func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRep
 	// puede hacer varias peticiones seguidas).
 	mux.Handle("/mcp", herramientas.Manejador(herramientas.Nuevo(tareaService), authService))
 
-	// Hito 3 · Embudo: resumen para evidencia del criterio 1.4.
-	// Devuelve conteos agrupados por origen; sin datos personales.
-	// Solo requiere sesión válida (cualquier rol).
+	// Este resumen cuenta usuarios registrados de eventos_embudo, no visitas
+	// anónimas. Las visitas totales se consultan en Cloudflare Web Analytics.
 	mux.Handle("GET /embudo/resumen", middleware.RequireAuth(authService, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		type filaPorOrigen struct {
-			Origen       string `json:"origen"`
-			Llegaron     int64  `json:"llegaron"`
-			ConOperacion int64  `json:"completaron_con_cupon"`
+		type conteo struct {
+			Registros           int64  `json:"registros" gorm:"column:registros"`
+			OperacionesConCupon int64  `json:"operaciones_con_cupon" gorm:"column:operaciones_con_cupon"`
+			Origen              string `json:"origen,omitempty" gorm:"column:origen"`
 		}
 		type filaReciente struct {
-			Origen       string  `json:"origen"`
-			RegistradoEn string  `json:"registrado_en"`
-			OperacionEn  *string `json:"operacion_en"`
+			Origen       string  `json:"origen" gorm:"column:origen"`
+			LlegadaEn    string  `json:"llegada_en" gorm:"column:llegada_en"`
+			RegistradoEn string  `json:"registrado_en" gorm:"column:registrado_en"`
+			OperacionEn  *string `json:"operacion_en" gorm:"column:operacion_en"`
+		}
+		type respuesta struct {
+			Total struct {
+				Registros           int64 `json:"registros"`
+				OperacionesConCupon int64 `json:"operaciones_con_cupon"`
+			} `json:"total"`
+			PorOrigen        []conteo       `json:"por_origen"`
+			UltimosRegistros []filaReciente `json:"ultimos_registros"`
 		}
 
-		// Totales globales
-		var totalLlegaron, totalConOp int64
-		db.Raw(`SELECT COUNT(*) FROM eventos_embudo`).Scan(&totalLlegaron)
-		db.Raw(`SELECT COUNT(*) FROM eventos_embudo WHERE operacion_en IS NOT NULL`).Scan(&totalConOp)
-
-		// Por origen
-		var porOrigen []filaPorOrigen
-		db.Raw(`SELECT origen,
-			COUNT(*) AS llegaron,
-			COUNT(operacion_en) AS con_operacion
+		var resultado respuesta
+		if err := db.Raw(`SELECT
+			COUNT(*) AS registros,
+			COUNT(*) FILTER (WHERE operacion_en IS NOT NULL) AS operaciones_con_cupon
+			FROM eventos_embudo`).Scan(&resultado.Total).Error; err != nil {
+			slog.Error("consultar total del embudo", "error", err)
+			escribirErrorEmbudo(w)
+			return
+		}
+		if err := db.Raw(`SELECT origen,
+			COUNT(*) AS registros,
+			COUNT(*) FILTER (WHERE operacion_en IS NOT NULL) AS operaciones_con_cupon
 			FROM eventos_embudo
-			GROUP BY origen ORDER BY llegaron DESC`).Scan(&porOrigen)
-
-		// Últimas 20 filas (sin nombre ni correo)
+			GROUP BY origen ORDER BY registros DESC, origen`).Scan(&resultado.PorOrigen).Error; err != nil {
+			slog.Error("consultar embudo por origen", "error", err)
+			escribirErrorEmbudo(w)
+			return
+		}
 		var recientes []filaReciente
-		db.Raw(`SELECT origen,
+		if err := db.Raw(`SELECT origen,
+			TO_CHAR(llegada_en AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD HH24:MI') AS llegada_en,
 			TO_CHAR(registrado_en AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD HH24:MI') AS registrado_en,
 			CASE WHEN operacion_en IS NOT NULL
 				THEN TO_CHAR(operacion_en AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD HH24:MI')
 				ELSE NULL END AS operacion_en
 			FROM eventos_embudo
-			ORDER BY registrado_en DESC LIMIT 20`).Scan(&recientes)
+			ORDER BY registrado_en DESC, usuario_id DESC LIMIT 20`).Scan(&recientes).Error; err != nil {
+			slog.Error("consultar registros recientes del embudo", "error", err)
+			escribirErrorEmbudo(w)
+			return
+		}
+		if resultado.PorOrigen == nil {
+			resultado.PorOrigen = []conteo{}
+		}
+		resultado.UltimosRegistros = recientes
+		if resultado.UltimosRegistros == nil {
+			resultado.UltimosRegistros = []filaReciente{}
+		}
 
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-
-		fmt.Fprintf(w, `{"total":{"llegaron":%d,"completaron_con_cupon":%d},"por_origen":[`,
-			totalLlegaron, totalConOp)
-		for i, f := range porOrigen {
-			if i > 0 {
-				fmt.Fprint(w, ",")
-			}
-			fmt.Fprintf(w, `{"origen":%q,"llegaron":%d,"completaron_con_cupon":%d}`,
-				f.Origen, f.Llegaron, f.ConOperacion)
+		if err := json.NewEncoder(w).Encode(resultado); err != nil {
+			slog.Error("escribir resumen del embudo", "error", err)
 		}
-		fmt.Fprint(w, `],"ultimos_registros":[`)
-		for i, u := range recientes {
-			if i > 0 {
-				fmt.Fprint(w, ",")
-			}
-			if u.OperacionEn != nil {
-				fmt.Fprintf(w, `{"origen":%q,"registrado_en":%q,"operacion_en":%q}`,
-					u.Origen, u.RegistradoEn, *u.OperacionEn)
-			} else {
-				fmt.Fprintf(w, `{"origen":%q,"registrado_en":%q,"operacion_en":null}`,
-					u.Origen, u.RegistradoEn)
-			}
-		}
-		fmt.Fprint(w, `]}`)
 	})))
 
 	return middleware.LogRequests(log.Default(), withCORS(cfg.CORSOrigen, chimid.ClientIPFromRemoteAddr(mux)))
+}
+
+func escribirErrorEmbudo(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusInternalServerError)
+	if err := json.NewEncoder(w).Encode(map[string]string{"error": "no se pudo cargar el resumen del embudo"}); err != nil {
+		slog.Error("escribir error del resumen del embudo", "error", err)
+	}
 }

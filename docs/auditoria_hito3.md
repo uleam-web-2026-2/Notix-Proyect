@@ -32,8 +32,8 @@
 | ★ API, pagos y MCP responden `GET /salud` con 200 por HTTPS | ❓ | Rutas implementadas en `router.go` y `pagos/main.go`; requiere publicación en Render | **Depende del equipo** publicar |
 | Contrato abre desde dirección pública | ❓ | `api.html` existe en la raíz; requiere publicación | Publicar y agregar URL en la hoja |
 | `og:title`, `og:description`, `og:image` en el cliente o página de entrada | ❌ | No existe `cliente/` | Pendiente frontend |
-| Aviso de privacidad con los 6 títulos exactos | ❌ | `docs/aviso_privacidad.md` solo tiene el título `## Inteligencia artificial`; faltan `## Qué datos pedimos`, `## Para qué los usamos`, `## Quién los ve`, `## Analítica`, `## Contacto` | Agregar los 5 títulos restantes al aviso |
-| Ruta de registro enlaza al aviso de privacidad | ❌ | No existe `POST /registro` ni pantalla de registro | Implementar registro en backend y frontend |
+| Aviso de privacidad con los 6 títulos exactos | ✅ | `PrivacidadPage.tsx` y `docs/aviso_privacidad.md` incluyen los seis apartados y detallan los datos enviados a Gemini/Groq | Desplegar y comprobar `/privacidad` |
+| Ruta de registro enlaza al aviso de privacidad | ✅ | `RegistroPage.tsx` enlaza a `/privacidad`; el backend registra en `POST /registro` | Comprobar el enlace en el sitio publicado |
 
 ---
 
@@ -127,8 +127,8 @@
 | CORS acepta un único origen (no `*`) | ⚠️ | `cors.go` — origen hardcodeado a `"http://localhost:5173"`; en producción rechazará el origen real del cliente | Cambiar a variable de entorno `CORS_ORIGEN` |
 | A más tardar en el intento 20 de login, 429 | ⚠️ | `router.go` — `httprate.LimitBy(5, time.Minute, ...)` en `POST /login`; 20 intentos en <1 min → el 6.° recibe 429 (cumple el criterio); si se espacian puede no llegar | Probable cumplimiento; verificar con el programa de revisión |
 | Sin SQL concatenado con `+` o `fmt.Sprintf` | ✅ | Revisión completa de handlers, repositorios y queries sqlc — todos usan `?` o parámetros tipados | — |
-| Sin secretos en el repositorio (`gitleaks`) | ✅ | `.gitignore` incluye `.env`; `.env.example` solo tiene nombres de variables | Verificar con `gitleaks` al cierre |
-| Mínimo privilegio: usuario API ≠ dueño de la base | ✅ | `docker/postgres/01-roles.sh` crea `notix_api`; `database/database.go` — `GrantAPIPrivileges` limita a SELECT/INSERT/UPDATE específicos | — |
+| Sin secretos en el repositorio (`gitleaks`) | ✅ | Escaneo local `gitleaks git --redact` de 166 commits: sin hallazgos; CI ejecuta Gitleaks v8.30.1 | Repetir al cambiar historial o credenciales |
+| Mínimo privilegio: usuario API ≠ dueño de la base | ⚠️ | `db/migrations/0003_minimum_privileges.sql` y `0004_api_queue_privileges.sql` fijan los permisos; el proceso debe tener configuradas `API_DB_USER` y `API_DB_PASSWORD` para no caer en el fallback `DB_*` | Verificar configuración de Render |
 
 > **Nota sobre CORS:** cuando el cliente se publique en Render con un dominio real, el hardcode `localhost:5173` rechazará todas sus peticiones. Es un fallo bloqueante para la comprobación automática 2.5.
 
@@ -140,9 +140,9 @@
 |---|---|---|---|
 | ★ Función de negocio usa modelo; llamada sale del servidor con clave en variables de entorno | ✅ | `internal/transporte/asistente.go` — `POST /tareas/interpretar`; claves en `GEMINI_API_KEY` / `GROQ_API_KEY` | — |
 | Interfaz + 2 adaptadores elegidos con variable de entorno | ✅ | `internal/modelos/elegir.go` — `PROVEEDOR_IA=gemini\|groq`; interfaz `asistente.Modelo` | — |
-| Con proveedor fallando, responde en <15 s con mensaje para el usuario | ✅ | `AsistenteHTTP.Espera = cfg.TiempoIA` (tiempoEspera − 1 s, máx 5 s por defecto); `ErrNoDisponible → 503` | Verificar en vivo |
+| Con proveedor fallando, responde en <15 s con mensaje para el usuario | ✅ | `TIEMPO_ESPERA_SEGUNDOS` tiene máximo 15 s y reserva 2 s; el modelo recibe hasta 13 s por defecto; `ErrNoDisponible → 503` | Confirmar variable y despliegue en Render |
 | Pasado el límite de uso (≤20 llamadas), 429 | ✅ | `httprate.Limit(h.Limite, time.Hour, ...)` por `userID`; límite default 10 (≤20) | Verificar con programa de revisión |
-| Aviso de privacidad tiene el título «Inteligencia artificial» | ✅ | `docs/aviso_privacidad.md` — `## Inteligencia artificial` | Faltan los otros 5 títulos requeridos (ver 1.2) |
+| Aviso de privacidad explica el tratamiento de datos del asistente | ✅ | `PrivacidadPage.tsx` y `docs/aviso_privacidad.md` explican el texto/contexto enviados y las condiciones publicadas de Gemini API y GroqCloud | Confirmar el plan/proveedor configurado y comprobar la página pública |
 
 ---
 
@@ -253,7 +253,7 @@
 3. **`govulncheck` no está en CI** → 3.4 no puede ser nivel 2 (5 pts en riesgo)
 4. **No hay `POST /registro`** → embudo (1.4) bloqueado (10 pts en riesgo)
 5. **CORS hardcodeado** → 2.5 falla en producción
-6. **Aviso de privacidad** falta 5 de los 6 títulos exactos → 1.2 falla la comprobación automática
+6. **Aviso de privacidad**: el contenido visible fue completado; falta confirmar la página desplegada y que el proveedor/plan activo coincide con lo informado
 7. **`docs/decisiones.md`** no tiene la sección «Hito 3» con las 8 preguntas en el formato requerido → 3.4 no puede ser nivel 2
 8. **`docs/hito3/esquema.sql`** no incluye la tabla de eventos del embudo → 1.4 falla
 

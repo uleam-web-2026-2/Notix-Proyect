@@ -6,6 +6,11 @@ set -eu
 : "${MIGRATION_DB_USER:?MIGRATION_DB_USER is required}"
 : "${MIGRATION_DB_PASSWORD:?MIGRATION_DB_PASSWORD is required}"
 
+if [ "$API_DB_USER" != "notix_api" ]; then
+  echo "API_DB_USER must be notix_api; GRANT migrations use the fixed role name" >&2
+  exit 1
+fi
+
 psql --set=ON_ERROR_STOP=1 \
   --username "$POSTGRES_USER" \
   --dbname "$POSTGRES_DB" \

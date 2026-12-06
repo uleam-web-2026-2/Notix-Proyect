@@ -17,21 +17,23 @@ PostgreSQL del proyecto en `5434`, sin interferir con esa instalación:
 
 ```powershell
 docker compose up -d --wait
-go run .
 ```
 
-La API escucha en `http://localhost:8080`. `.env` contiene la configuración
-local de desarrollo y está ignorado por Git. `.env.example` solo enumera los
-nombres de las variables, sin valores; si se necesita otra configuración, copie
-esa plantilla a `.env` y complete allí los valores localmente. `DB_PORT` cambia
-el puerto publicado por Docker y el puerto al que Go se conecta. Si `5434`
-también está ocupado, elija otro puerto libre y cambie `DB_PORT` en `.env`.
-`DB_PASSWORD` y `JWT_SECRET` son obligatorios; `JWT_SECRET` debe tener al menos
-32 caracteres.
+La API escucha en `http://localhost:8080`. Compose mantiene PostgreSQL dentro
+de su red y ejecuta primero el servicio `migrate`; la base no publica un puerto
+en el host. `.env` contiene la configuración local y está ignorado por Git.
+Copie `.env.example` a `.env` y complete localmente las contraseñas y claves
+vacías; la plantilla incluye nombres de roles y valores predeterminados no
+secretos. Compose requiere credenciales para la base, la API, el migrador, la
+cola de pagos y `JWT_SECRET` (mínimo 32 caracteres). La API usa
+`API_DB_USER=notix_api`; `migrate` usa `MIGRATION_DB_USER=notix_migrator`.
+No comparta ni registre los valores secretos.
 
-Al arrancar, la aplicación conecta a PostgreSQL, crea/actualiza las tablas con
-GORM y agrega los datos de demostración de forma idempotente. Si la conexión o
-la migración fallan, `go run .` termina con un error visible.
+El servicio `migrate` crea/actualiza las tablas con GORM, agrega los datos de
+demostración y aplica las migraciones SQL. Si falla, Compose no inicia la API y
+el error queda visible en sus logs. Para ejecutar la API con `go run .` fuera
+de Compose, configura una base accesible desde el host y las credenciales
+separadas correspondientes.
 
 ## Comprobar PostgreSQL y las tablas
 
@@ -39,8 +41,8 @@ En otra terminal:
 
 ```powershell
 docker compose ps
-docker compose exec postgres pg_isready -U notix -d notix
-docker compose exec postgres psql -U notix -d notix -c "\dt"
+docker compose exec postgres sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt"'
 ```
 
 La lista debe incluir `usuarios`, `cuentas`, `tableros`, `columnas`, `tareas`,

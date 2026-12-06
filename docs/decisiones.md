@@ -121,7 +121,7 @@ El servicio PostgreSQL monta el volumen nombrado `notix-compose-data` en `/var/l
 
 ### D8 · Los secretos
 
-`compose.yaml` no contiene claves ni contraseñas literales. Tanto Compose como la aplicación exigen que `DB_PASSWORD` y `JWT_SECRET` estén definidas en el entorno; se pueden proporcionar desde el `.env` local o desde la terminal, y Compose las pasa a los servicios mediante interpolación. `JWT_SECRET` debe tener al menos 32 caracteres. `.env` está ignorado por Git; `.env.example` solo contiene los nombres de las variables, no sus valores. Para las pruebas de esta fase se usaron valores de desarrollo proporcionados al proceso Compose, sin crear un archivo `.env`.
+`compose.yaml` no contiene claves ni contraseñas literales. Compose recibe las credenciales de PostgreSQL, la API, el migrador y la cola, además de `JWT_SECRET`, desde el entorno; `JWT_SECRET` debe tener al menos 32 caracteres. `.env` está ignorado por Git; `.env.example` contiene valores predeterminados no secretos y deja vacíos los campos de credenciales. Los valores reales se configuran localmente y no se registran en el repositorio.
 
 ### D9 · Lo que se publica en la máquina
 
@@ -173,27 +173,24 @@ conocidos antes de esperar límites independientes por cliente.
 
 ### D5 · Usuario y permisos de la API
 
-Compose crea roles separados: `notix_admin` administra el clúster, el usuario
-de migración es dueño del esquema y de las tablas, y `notix_api` ejecuta el
-servidor. A `notix_api` se le concede `USAGE` en `public`, `SELECT` en
-`cuentas`, `usuarios`, `tableros`, `tableros_compartidos`, `columnas` y
-`tareas`, además de `INSERT` y `UPDATE` solo en `tareas` y `USAGE, SELECT` en
-`tareas_id_seq`. No tiene permiso de crear objetos ni es dueño de las tablas.
-Los seis estados de la columna «Con el usuario de la API (reto)» se
-conservaron; el resultado real de intentar `DROP TABLE tareas` fue
-`must be owner of table tareas`, registrado en `docs/taller12/reto_drop.txt`.
+Compose crea roles separados: el usuario de migración es dueño del esquema y
+de las tablas, `notix_api` ejecuta el servidor y `pagos_cola` accede solo a la
+cola. La migración `0003_minimum_privileges.sql` revoca permisos previos en las
+tablas de la aplicación y concede los necesarios: lectura, inserciones y
+eliminaciones por tabla, actualizaciones limitadas por columna y permisos de
+secuencia. `notix_api` no puede crear objetos ni es dueño de las tablas. La
+matriz detallada está en `docs/hito3/verificar_bd.md`.
 
 ### D6 · Quién crea y modifica las tablas
 
-La imagen de PostgreSQL ejecuta `docker/postgres/01-roles.sh` en el primer
+La imagen de PostgreSQL ejecuta los scripts de `docker/postgres/` en el primer
 arranque de un volumen para crear los roles y separar la propiedad del
-esquema. Luego el servicio de una sola ejecución `migrate` conecta con el
-usuario de migración, corre `AutoMigrate`, aplica la siembra demo y otorga los
-permisos específicos de la API. El contenedor de la API espera a que esa tarea
-termine; durante sus reinicios solo conecta con `notix_api` y no intenta
-migrar. `docker compose down -v` y `docker compose up -d --build` se probaron
-desde cero el 19 de noviembre de 2026. Los secretos se pasaron al entorno de
-Compose; no se añadieron contraseñas al repositorio.
+esquema. El servicio de una sola ejecución `migrate` usa las credenciales de
+migración, corre `AutoMigrate`, aplica la siembra demo y las migraciones SQL.
+El contenedor de la API espera a que esa tarea termine y usa
+`API_DB_USER`/`API_DB_PASSWORD`; si faltan, el modo de compatibilidad cae en
+`DB_USER`/`DB_PASSWORD` y registra una advertencia de que no se garantiza
+mínimo privilegio.
 
 ### D7 · Alcance de una inyección bajo este rol
 

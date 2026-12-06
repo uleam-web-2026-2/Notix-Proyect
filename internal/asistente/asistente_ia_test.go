@@ -48,8 +48,9 @@ func nuevoAsistente(m *modeloFalsoIA) *Asistente {
 // la sugerencia lleva la fecha correcta y el título no menciona la fecha.
 
 func TestFechaDeMañana(t *testing.T) {
-	ahora := time.Date(2026, 12, 4, 10, 0, 0, 0, hora) // jueves
-	mañana := "2026-12-05"
+	hoy := time.Now().In(hora)
+	ahora := time.Date(hoy.Year(), hoy.Month(), hoy.Day(), 10, 0, 0, 0, hora)
+	mañana := ahora.AddDate(0, 0, 1).Format("2006-01-02")
 	resp := fmt.Sprintf(
 		`{"entendido":true,"columna_id":1,"titulo":"Desarrollar proyecto de software","contenido":"","prioridad":"alta","fecha_limite":%q}`,
 		mañana,

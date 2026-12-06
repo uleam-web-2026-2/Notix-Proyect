@@ -39,7 +39,7 @@ func run() error {
 	}
 
 	if len(os.Args) > 1 && os.Args[1] == "migrate" {
-		db, err := database.Connect(cfg)
+		db, err := database.Connect(cfg.ForMigrations())
 		if err != nil {
 			return err
 		}
@@ -48,11 +48,8 @@ func run() error {
 			return err
 		}
 		// Hito 3: migraciones SQL con archivos, después de AutoMigrate y
-		// antes de los GRANT: GrantAPIPrivileges revoca todo y reotorga,
-		// así que las tablas nuevas ya deben existir para quedar en su
-		// lista. RunMigrations exige el usuario dueño (lo comprueba) y
-		// correr migrate otra vez no repite nada: la tabla «migraciones»
-		// guarda lo ya aplicado.
+		// RunMigrations exige el usuario de migración y aplica los GRANT
+		// estáticos de cada archivo SQL una sola vez.
 		sqlDB, err := db.DB()
 		if err != nil {
 			return err
@@ -60,22 +57,15 @@ func run() error {
 		if err := migrations.Run(context.Background(), sqlDB, os.Getenv("API_DB_USER")); err != nil {
 			return err
 		}
-		if apiUser := os.Getenv("API_DB_USER"); apiUser != "" {
-			if err := database.GrantAPIPrivileges(db, apiUser); err != nil {
-				return err
-			}
-			// Hito 3: permisos de pagos_cola sobre la cola.
-			if colUser := os.Getenv("PAGOS_COLA_USER"); colUser != "" {
-				if err := database.GrantColPrivileges(db, colUser); err != nil {
-					return err
-				}
-			}
-		}
 		log.Printf("Demo IDs: board_id=%d owner_column_id=%d forbidden_task_id=%d", demo.BoardID, demo.OwnerColumnID, demo.ForbiddenTaskID)
 		return nil
 	}
 
-	db, err := database.Connect(cfg)
+	apiCfg, credencialesAPI := cfg.ForAPI()
+	if !credencialesAPI && apiCfg.DBUser != "notix_api" {
+		slog.Warn("API_DB_USER/API_DB_PASSWORD no configurados; la API usará DB_USER/DB_PASSWORD y no se garantiza mínimo privilegio")
+	}
+	db, err := database.Connect(apiCfg)
 	if err != nil {
 		return err
 	}
@@ -102,8 +92,8 @@ func run() error {
 		Modelo: modelo,
 		Espera: cfg.TiempoIA,
 		Limite: cfg.LimiteIA,
-		// ColumnasDe devuelve las columnas del usuario autenticado para darle
-		// contexto al modelo. Al modelo solo llega la frase, no el nombre ni correo.
+		// ColumnasDe añade nombres de tableros y columnas como contexto;
+		// el nombre y correo de la cuenta no se envían al modelo.
 		ColumnasDe: func(userID uint) func() ([]models.Columna, error) {
 			return func() ([]models.Columna, error) {
 				return tareaRepository.ListColumnasByUser(userID)
@@ -125,8 +115,7 @@ func run() error {
 		Handler: router,
 		// ReadHeaderTimeout protege contra clientes lentos que nunca
 		// terminan de enviar las cabeceras. 30 s da margen suficiente
-		// para que el modelo de IA responda (hasta 20 s por defecto)
-		// sin que el servidor corte la conexión antes.
+		// para que la petición al modelo (hasta 13 s por defecto) termine.
 		ReadHeaderTimeout: 30 * time.Second,
 	}
 

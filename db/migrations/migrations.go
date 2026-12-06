@@ -23,7 +23,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"regexp"
 	"sort"
 	"strings"
 )
@@ -35,14 +34,16 @@ var archivos embed.FS
 // la API en tiempo de ejecución (notix_api): si la conexión actual es ese rol,
 // se rechaza, porque las migraciones exigen el dueño.
 func Run(ctx context.Context, db *sql.DB, apiUser string) error {
-	if apiUser != "" {
-		var actual string
-		if err := db.QueryRowContext(ctx, "SELECT current_user").Scan(&actual); err != nil {
-			return fmt.Errorf("migrations: leer current_user: %w", err)
-		}
-		if actual == apiUser {
-			return fmt.Errorf("migrations: no se ejecutan con el rol de la API (%s); use el usuario dueño de las tablas", apiUser)
-		}
+	rol, err := rolAPI(apiUser)
+	if err != nil {
+		return err
+	}
+	var actual string
+	if err := db.QueryRowContext(ctx, "SELECT current_user").Scan(&actual); err != nil {
+		return fmt.Errorf("migrations: leer current_user: %w", err)
+	}
+	if actual == "notix_api" {
+		return fmt.Errorf("migrations: no se ejecutan con el rol de la API (notix_api); use el usuario dueño de las tablas")
 	}
 
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS migraciones (
@@ -57,11 +58,6 @@ func Run(ctx context.Context, db *sql.DB, apiUser string) error {
 		return fmt.Errorf("migrations: listar archivos: %w", err)
 	}
 	sort.Strings(nombres)
-
-	rol, err := rolAPI(apiUser)
-	if err != nil {
-		return err
-	}
 
 	for _, nombre := range nombres {
 		aplicada, err := yaAplicada(ctx, db, nombre)
@@ -117,27 +113,16 @@ func aplicar(ctx context.Context, db *sql.DB, nombre, contenido string) error {
 	return nil
 }
 
-// rolAPI: el rol con el que corre la API en tiempo de ejecución. Los
-// archivos SQL lo nombran como {{ROL_API}}; Run lo sustituye por el rol
-// real antes de ejecutar, así el mismo SQL sirve en cualquier despliegue.
-// Se devuelve como identificador SQL entre comillas, y solo se aceptan
-// letras, números y guion bajo: nada de pegar el valor crudo en el SQL.
+// rolAPI limita las migraciones a los nombres de rol fijos del proyecto.
 func rolAPI(apiUser string) (string, error) {
-	if apiUser == "" {
-		return `"notix_api"`, nil
+	if apiUser != "" && apiUser != "notix_api" {
+		return "", fmt.Errorf("migrations: API_DB_USER debe ser notix_api")
 	}
-	if !nombreDeRolValido.MatchString(apiUser) {
-		return "", fmt.Errorf("migrations: el nombre del rol de la API (%q) solo puede llevar letras, números y guion bajo", apiUser)
-	}
-	return `"` + apiUser + `"`, nil
+	return `"notix_api"`, nil
 }
 
-// nombreDeRolValido: primera letra o guion bajo, luego letras, números y
-// guion bajo. Igual que el patrón de GrantAPIPrivileges.
-var nombreDeRolValido = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-
 // sustituirRol reemplaza el marcador {{ROL_API}} de los archivos SQL por el
-// rol real de la API.
+// identificador fijo del rol de la API.
 func sustituirRol(contenido, rol string) string {
 	return strings.ReplaceAll(contenido, "{{ROL_API}}", rol)
 }

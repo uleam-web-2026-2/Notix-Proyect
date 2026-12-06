@@ -37,7 +37,15 @@ export default function PrivacidadPage() {
       <section style={{ marginBottom: '1.5rem' }}>
         <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '0.5rem' }}>Inteligencia artificial</h2>
         <p style={{ color: '#475569', lineHeight: '1.6' }}>
-          Notix ofrece un asistente que usa modelos de inteligencia artificial (Google Gemini o Groq) para convertir frases en sugerencias de tareas. Las frases que escribas pasan por estos proveedores externos. No enviamos tu nombre, correo ni datos de cuenta al modelo.
+          El asistente envía al proveedor configurado (Google Gemini o Groq, no a ambos) la frase que escribes y los nombres de los tableros y columnas disponibles, para sugerir dónde crear la tarea. No envía tu nombre, correo ni identificador de cuenta. Evita incluir información personal o confidencial en la frase y en los nombres de tableros y columnas.
+        </p>
+        <p style={{ color: '#475569', lineHeight: '1.6' }}>
+          El uso del texto depende del proveedor y del tipo de servicio activo. Para Gemini API sin pago, Google indica que puede usar las entradas y respuestas para mejorar sus productos y tecnologías de aprendizaje automático, y que revisores humanos pueden procesarlas. En sus servicios pagados, Google indica que no usa las entradas ni respuestas para mejorar sus productos. Consulta los{' '}
+          <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer">términos de Gemini API</a>.
+        </p>
+        <p style={{ color: '#475569', lineHeight: '1.6' }}>
+          Para GroqCloud, el acuerdo vigente indica que Groq no usa entradas ni respuestas para entrenar o ajustar modelos salvo autorización o instrucción explícita. Puede acceder a ellas cuando sea necesario para prestar el servicio, seguir tus instrucciones o permisos, cumplir la ley, asegurar el funcionamiento fiable o comprobar el cumplimiento de su política de uso. También pueden aplicar los términos del modelo elegido. Consulta el{' '}
+          <a href="https://console.groq.com/docs/legal/services-agreement" target="_blank" rel="noreferrer">acuerdo de GroqCloud</a>.
         </p>
       </section>
 

@@ -86,6 +86,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el archivo .env}
       TOKEN_TTL: ${TOKEN_TTL:-8h}
       API_DB_USER: ${API_DB_USER:-notix_api}
+      API_DB_PASSWORD: ${API_DB_PASSWORD:?Define API_DB_PASSWORD en el archivo .env}
       PAGOS_COLA_USER: pagos_cola
 
 volumes:

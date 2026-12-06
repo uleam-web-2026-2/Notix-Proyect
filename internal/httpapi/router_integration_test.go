@@ -6,50 +6,23 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/joho/godotenv"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
 	"notix/config"
-	"notix/database"
 	"notix/internal/models"
 	"notix/internal/repository"
 )
 
 func TestTaskAPIIntegration(t *testing.T) {
-	if err := godotenv.Load("../../.env"); err != nil && !os.IsNotExist(err) {
-		t.Fatalf("load root .env: %v", err)
-	}
+	db, cerrar := abrirBaseDeRegistro(t)
+	defer cerrar()
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatal(err)
-	}
-	db, err := database.Connect(cfg)
-	if err != nil {
-		if os.Getenv("RUN_DB_INTEGRATION") == "true" {
-			t.Fatalf("PostgreSQL integration database is required: %v", err)
-		}
-		t.Skipf("PostgreSQL is unavailable; start Docker Compose to run this integration test: %v", err)
-	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		t.Fatalf("get integration database connection pool: %v", err)
-	}
-	defer sqlDB.Close()
-	if err := db.AutoMigrate(
-		&models.Usuario{},
-		&models.Tablero{},
-		&models.Columna{},
-		&models.Tarea{},
-		&models.TableroCompartido{},
-		&models.Comentario{},
-		&models.Cuenta{},
-	); err != nil {
-		t.Fatalf("migrate integration tables: %v", err)
 	}
 
 	tx := db.Begin()
@@ -68,6 +41,64 @@ func TestTaskAPIIntegration(t *testing.T) {
 
 	collaboratorToken := loginForTest(t, handler, collaborator.Correo, "collaborator-password")
 	ownerToken := loginForTest(t, handler, owner.Correo, "owner-password")
+
+	llegada := time.Date(2026, 12, 6, 14, 30, 0, 0, time.UTC)
+	registrado := time.Date(2026, 12, 6, 15, 34, 0, 0, time.UTC)
+	operacion := time.Date(2026, 12, 6, 15, 38, 0, 0, time.UTC)
+	evento := models.EventoEmbudo{
+		UsuarioID:    owner.ID,
+		Origen:       "instagram",
+		LlegadaEn:    llegada,
+		RegistradoEn: registrado,
+		OperacionEn:  &operacion,
+	}
+	if err := tx.Create(&evento).Error; err != nil {
+		t.Fatalf("create funnel event: %v", err)
+	}
+
+	response = performRequest(handler, http.MethodGet, "/embudo/resumen", nil, "")
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated funnel status = %d, want %d", response.Code, http.StatusUnauthorized)
+	}
+	response = performRequest(handler, http.MethodGet, "/embudo/resumen", nil, ownerToken)
+	if response.Code != http.StatusOK {
+		t.Fatalf("funnel summary status = %d, want %d: %s", response.Code, http.StatusOK, response.Body.String())
+	}
+	var resumen struct {
+		Total struct {
+			Registros           int64 `json:"registros"`
+			OperacionesConCupon int64 `json:"operaciones_con_cupon"`
+		} `json:"total"`
+		PorOrigen []struct {
+			Origen              string `json:"origen"`
+			Registros           int64  `json:"registros"`
+			OperacionesConCupon int64  `json:"operaciones_con_cupon"`
+		} `json:"por_origen"`
+		UltimosRegistros []struct {
+			Origen       string  `json:"origen"`
+			LlegadaEn    string  `json:"llegada_en"`
+			RegistradoEn string  `json:"registrado_en"`
+			OperacionEn  *string `json:"operacion_en"`
+		} `json:"ultimos_registros"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &resumen); err != nil {
+		t.Fatalf("decode funnel summary: %v", err)
+	}
+	if resumen.Total.Registros != 1 || resumen.Total.OperacionesConCupon != 1 {
+		t.Fatalf("funnel totals = %+v, want one registration and one coupon operation", resumen.Total)
+	}
+	if len(resumen.PorOrigen) != 1 || resumen.PorOrigen[0].Origen != "instagram" ||
+		resumen.PorOrigen[0].Registros != 1 || resumen.PorOrigen[0].OperacionesConCupon != 1 {
+		t.Fatalf("funnel by source = %+v, want one Instagram registration and operation", resumen.PorOrigen)
+	}
+	if len(resumen.UltimosRegistros) != 1 || resumen.UltimosRegistros[0].LlegadaEn != "2026-12-06 09:30" ||
+		resumen.UltimosRegistros[0].RegistradoEn != "2026-12-06 10:34" ||
+		resumen.UltimosRegistros[0].OperacionEn == nil || *resumen.UltimosRegistros[0].OperacionEn != "2026-12-06 10:38" {
+		t.Fatalf("funnel timestamps = %+v, want the Ecuador-local arrival, registration, and operation times", resumen.UltimosRegistros)
+	}
+	if bytes.Contains(response.Body.Bytes(), []byte(owner.Correo)) {
+		t.Fatal("funnel response must not expose an account email")
+	}
 
 	response = performRequest(handler, http.MethodGet, fmt.Sprintf("/tableros/%d/tareas", board.ID), nil, collaboratorToken)
 	if response.Code != http.StatusOK {
@@ -115,6 +146,14 @@ func TestTaskAPIIntegration(t *testing.T) {
 	response = performRequest(handler, http.MethodPatch, fmt.Sprintf("/tareas/%d/estado", tasks[1].ID), prohibitedBody, ownerToken)
 	if response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("prohibited state change status = %d, want %d", response.Code, http.StatusUnprocessableEntity)
+	}
+
+	if err := tx.Exec("DROP TABLE eventos_embudo").Error; err != nil {
+		t.Fatalf("drop funnel table to test query failure response: %v", err)
+	}
+	response = performRequest(handler, http.MethodGet, "/embudo/resumen", nil, ownerToken)
+	if response.Code != http.StatusInternalServerError || !bytes.Contains(response.Body.Bytes(), []byte("no se pudo cargar")) {
+		t.Fatalf("funnel database error response = %d %s, want generic 500", response.Code, response.Body.String())
 	}
 }
 

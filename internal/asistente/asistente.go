@@ -41,7 +41,7 @@ type Sugerencia struct {
 	ColumnaID   uint       `json:"columna_id"`
 	Titulo      string     `json:"titulo"`
 	Contenido   string     `json:"contenido"`
-	Prioridad   string     `json:"prioridad"`            // "baja", "media" o "alta"
+	Prioridad   string     `json:"prioridad"` // "baja", "media" o "alta"
 	FechaLimite *time.Time `json:"fecha_limite,omitempty"`
 }
 
@@ -72,7 +72,8 @@ func (a *Asistente) Interpretar(ctx context.Context, frase string, ahora time.Ti
 	// El tiempo límite: si el modelo tarda más, se corta y se responde igual.
 	ctx, cancelar := context.WithTimeout(ctx, a.espera)
 	defer cancelar()
-	// Al modelo va solo la frase: ni el nombre ni el correo de la persona.
+	// El proveedor recibe la frase y las instrucciones, que incluyen los
+	// nombres de tableros y columnas, pero no los datos de cuenta.
 	inicio := time.Now()
 	texto, err := a.modelo.Completar(ctx, instrucciones(cols, ahora.In(hora)), frase)
 	if err != nil {
