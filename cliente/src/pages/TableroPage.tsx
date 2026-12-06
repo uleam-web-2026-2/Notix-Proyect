@@ -148,29 +148,6 @@ function BtnFlecha({ dir, columna, puedeEditar, onClick }: {
 
 // ── Menú flotante simple (reutilizado en la barra) ───────────────────────────
 
-function MenuFlotante({ items, onCerrar }: {
-  items: { label: string; peligro?: boolean; onClick: () => void }[]
-  onCerrar: () => void
-}) {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    function click(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) onCerrar()
-    }
-    document.addEventListener('mousedown', click)
-    return () => document.removeEventListener('mousedown', click)
-  }, [onCerrar])
-  return (
-    <div ref={ref} className="nb-menu">
-      {items.map(it => (
-        <button key={it.label} className={it.peligro ? 'peligro' : ''} onClick={() => { it.onClick(); onCerrar() }}>
-          {it.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 // ── Columna droppable ─────────────────────────────────────────────────────────
 
 function ColumnaDroppable({ id, children }: { id: number; children: ReactNode }) {
@@ -331,7 +308,6 @@ export default function TableroPage() {
 
   const [errorPagina,     setErrorPagina]     = useState('')
   const [avisoWS,         setAvisoWS]         = useState<'pago_aprobado' | 'pago_rechazado' | ''>('')
-  const [menuBarra,       setMenuBarra]       = useState(false)
   const [modalTarea,      setModalTarea]      = useState<null | { tipo: 'crear'; columnaId: number } | { tipo: 'editar'; tarea: Tarea }>(null)
   const [modalColumna,    setModalColumna]    = useState<null | 'crear' | { tipo: 'editar'; id: number; nombre: string } | { tipo: 'eliminar'; id: number }>(null)
   const [inputNombre,     setInputNombre]     = useState('')
@@ -545,17 +521,12 @@ export default function TableroPage() {
   const esPrueba  = tablero.plan === 'prueba'
   const puedeCol  = puedeGestionarColumnas(ctx)
 
-  // Menú ⋯ de la barra: Miembros (si propietario)
-  const itemsBarra = [
-    ...(esDueno ? [{ label: '👥 Miembros', onClick: () => window.location.assign(`/tableros/${tableroId}/miembros`) }] : []),
-  ]
-
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--nb-azul)', display: 'flex', flexDirection: 'column', maxWidth: '100vw', overflowX: 'hidden' }}>
 
       {/* ── Barra del tablero ── */}
       <nav className="nb-nav-tablero">
-        {/* Fila 1: volver · título · Pro (siempre visible) · menú ⋯ */}
+        {/* Fila 1: volver · título · Pro (siempre visible) */}
         <div className="nb-nav-fila1">
           <Link to="/tableros" className="nb-btn-barra volver" aria-label="Volver a tableros">←</Link>
           <span className="nb-nav-titulo">{tablero.titulo}</span>
@@ -576,13 +547,6 @@ export default function TableroPage() {
             </span>
           )}
 
-          {/* Menú ⋯ para acciones terciarias */}
-          {itemsBarra.length > 0 && (
-            <div style={{ position: 'relative', flexShrink: 0 }}>
-              <button className="nb-btn-barra" aria-label="Más opciones del tablero" onClick={() => setMenuBarra(v => !v)}>⋯</button>
-              {menuBarra && <MenuFlotante items={itemsBarra} onCerrar={() => setMenuBarra(false)} />}
-            </div>
-          )}
         </div>
 
         {/* Fila 2: botones secundarios (solo propietario) */}
@@ -595,6 +559,9 @@ export default function TableroPage() {
               onClick={() => { setMostrarAsistente(true); setModalTarea(null); setInputTitulo(''); setInputContenido(''); setInputFechaLimite(''); setInputPrioridad('media'); setErrorModal('') }}>
               ✨ Crear tarea con IA
             </button>
+            <Link to={`/tableros/${tableroId}/miembros`} className="nb-btn-barra">
+              👥 Miembros
+            </Link>
           </div>
         )}
       </nav>

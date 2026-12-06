@@ -6,7 +6,7 @@ import { borrarSesion, obtenerUsuario } from '@/store/auth'
 import { ApiError } from '@/api/client'
 import type { Tablero } from '@/types/api'
 
-type Modal = null | 'crear' | { tipo: 'editar'; tablero: Tablero } | { tipo: 'eliminar'; tablero: Tablero }
+type Modal = null | 'crear' | 'actualizar' | { tipo: 'editar'; tablero: Tablero } | { tipo: 'eliminar'; tablero: Tablero }
 
 function planEtiqueta(plan: string) {
   if (plan === 'pro') return { texto: 'Pro', color: '#16a34a' }
@@ -26,6 +26,9 @@ export default function TablerosPage() {
     queryKey: ['tableros'],
     queryFn: listarTableros,
   })
+  const tablerosActualizables = (tableros ?? []).filter(
+    t => t.plan === 'prueba' && t.creador_id === usuario?.id,
+  )
 
   const crear = useMutation({
     mutationFn: () => crearTablero({ titulo: titulo.trim(), descripcion: descripcion.trim() }),
@@ -81,9 +84,16 @@ export default function TablerosPage() {
       <main style={{ maxWidth: '960px', margin: '0 auto', padding: '2rem 1rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '0.75rem' }}>
           <h1 style={{ fontSize: '1.5rem', fontWeight: 700, margin: 0 }}>Mis tableros</h1>
-          <button onClick={abrirCrear} style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', padding: '0.625rem 1.25rem', fontWeight: 600, cursor: 'pointer', minHeight: '44px' }}>
-            + Nuevo tablero
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+            {tablerosActualizables.length > 0 && (
+              <button onClick={() => setModal('actualizar')} style={{ background: '#d97706', color: 'white', border: 'none', borderRadius: '8px', padding: '0.625rem 1rem', fontWeight: 700, cursor: 'pointer', minHeight: '44px' }}>
+                ⭐ Actualizar a Pro
+              </button>
+            )}
+            <button onClick={abrirCrear} style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', padding: '0.625rem 1.25rem', fontWeight: 600, cursor: 'pointer', minHeight: '44px' }}>
+              + Nuevo tablero
+            </button>
+          </div>
         </div>
 
         {isLoading && <p style={{ color: '#64748b' }}>Cargando tableros…</p>}
@@ -125,6 +135,31 @@ export default function TablerosPage() {
           })}
         </div>
       </main>
+
+      {modal === 'actualizar' && (
+        <div className="nb-sheet-backdrop" onClick={e => { if (e.target === e.currentTarget) setModal(null) }}>
+          <div className="nb-sheet">
+            <h2 style={{ fontWeight: 700, marginBottom: '0.5rem' }}>Actualizar a Pro</h2>
+            <p style={{ color: '#64748b', marginTop: 0 }}>Elige el tablero al que quieres actualizar el plan.</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              {tablerosActualizables.map(t => (
+                <Link
+                  key={t.id}
+                  to={`/tableros/${t.id}/pago`}
+                  onClick={() => setModal(null)}
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0.75rem 1rem', color: '#1e293b', textDecoration: 'none', minHeight: '48px' }}
+                >
+                  <span>{t.titulo}</span>
+                  <span aria-hidden="true" style={{ color: '#d97706', fontWeight: 700 }}>Actualizar →</span>
+                </Link>
+              ))}
+            </div>
+            <div className="nb-acciones-modal">
+              <button type="button" className="nb-btn-secundario" onClick={() => setModal(null)}>Cancelar</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal crear / editar */}
       {(modal === 'crear' || (modal && typeof modal === 'object' && modal.tipo === 'editar')) && (
