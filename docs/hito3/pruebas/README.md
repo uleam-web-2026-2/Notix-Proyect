@@ -34,6 +34,6 @@ En cada tarea se registra el resultado permitido y el tiempo.
 
 | Problema | Lo vieron | Qué cambiamos | Commit | Captura antes / después |
 |---|---|---|---|---|
-|No hay botón de actualizar el plan en la pantalla de inicio |P2 y P4 |Colocamos el botón de Actualizar Plan a la pantalla de inicio | | |
-|Falla al eliminar un tablero |P3 |Corregimos el error en la base de datos | | |
-|Botón de Agregar Miembros más visibles |P3 |Agregar botón más visible | | |
+|No hay botón de actualizar el plan en la pantalla de inicio |P2 y P4 |Colocamos el botón de Actualizar Plan a la pantalla de inicio |0d29df6 |![Botón Actualizar Plan V1](Botón%20Actualizar%20Plan%20V1.png) / ![Botón Actualizar Plan V2](Botón%20Actualizar%20Plan%20V2.png) |
+|Falla al eliminar un tablero |P3 |Corregimos el error en la base de datos | |![Eliminar V1](Eliminar%20V1.png) /  |
+|Botón de Agregar Miembros más visibles |P3 |Agregar botón más visible |0d29df6 |![Botón Miembros V1](Botón%20Miembros%20V1.png) / ![Botón Miembros V2](Botón%20Miembros%20V2.png) |
