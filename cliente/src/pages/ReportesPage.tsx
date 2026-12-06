@@ -1,6 +1,12 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { getTareasPorColumna, getTareasPorPrioridad } from '@/api/graphql'
+import { ApiError } from '@/api/client'
+
+function mensajeErrorReporte(error: unknown) {
+  if (error instanceof ApiError && error.status === 403) return 'Solo el propietario puede ver reportes.'
+  return 'No pudimos cargar los reportes. Inténtalo de nuevo.'
+}
 
 export default function ReportesPage() {
   const columnas = useQuery({ queryKey: ['gql-columnas'], queryFn: getTareasPorColumna })
@@ -19,7 +25,7 @@ export default function ReportesPage() {
         <section style={{ marginBottom: '2rem' }}>
           <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '1rem' }}>Tareas por columna</h2>
           {columnas.isLoading && <p style={{ color: '#64748b' }}>Cargando reportes…</p>}
-          {columnas.isError && <p role="alert" style={{ color: '#b91c1c' }}>Solo el propietario puede ver reportes.</p>}
+          {columnas.isError && <p role="alert" style={{ color: '#b91c1c' }}>{mensajeErrorReporte(columnas.error)}</p>}
           {!columnas.isLoading && !columnas.isError && columnas.data?.tareasPorColumna?.length === 0 && (
             <p style={{ color: '#64748b' }}>Aún no tienes tareas en tus tableros.</p>
           )}
@@ -40,7 +46,10 @@ export default function ReportesPage() {
         <section>
           <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '1rem' }}>Tareas por prioridad</h2>
           {prioridades.isLoading && <p style={{ color: '#64748b' }}>Cargando reportes…</p>}
-          {prioridades.isError && <p role="alert" style={{ color: '#b91c1c' }}>Solo el propietario puede ver reportes.</p>}
+          {prioridades.isError && <p role="alert" style={{ color: '#b91c1c' }}>{mensajeErrorReporte(prioridades.error)}</p>}
+          {!prioridades.isLoading && !prioridades.isError && prioridades.data?.tareasPorPrioridad?.length === 0 && (
+            <p style={{ color: '#64748b' }}>Aún no tienes tareas en tus tableros.</p>
+          )}
           {prioridades.data?.tareasPorPrioridad?.map(t => (
             <div key={t.id} style={{ background: 'white', borderRadius: '10px', padding: '1rem', marginBottom: '0.75rem', boxShadow: '0 1px 3px rgba(0,0,0,0.08)' }}>
               <p style={{ fontWeight: 600, marginBottom: '0.5rem' }}>{t.titulo}</p>

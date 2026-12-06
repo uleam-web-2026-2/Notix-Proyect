@@ -14,7 +14,7 @@ Pareja: (usuario de GitHub) · Producto: Notix
 | Microservicio de pagos | `https://notix-proyect-1.onrender.com` |
 | Cliente / página de entrada | `https://notix-mycd.onrender.com` |
 | Servidor MCP | `https://notix-proyect.onrender.com/mcp` |
-| Contrato publicado | `https://notix-proyect.onrender.com/api.html` |
+| Contrato publicado | `https://notix-mycd.onrender.com/api.html` |
 | Ruta del registro | `POST /registro` |
 | Aviso de privacidad | `https://notix-mycd.onrender.com/privacidad` |
 

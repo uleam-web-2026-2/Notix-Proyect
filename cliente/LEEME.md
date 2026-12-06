@@ -9,13 +9,17 @@ Aplicación web del gestor de tableros Kanban Notix. React + TypeScript + Vite.
 
 ## Variables de entorno
 
-Copia `.env.example` a `.env.local` y completa:
+Copia `.env.example` a `.env.local` y configura:
 
 ```
 VITE_API_URL=https://tu-api.onrender.com
+VITE_CF_TOKEN=
 ```
 
-Nunca pongas secretos en variables `VITE_`: se incluyen en el bundle público.
+`VITE_CF_TOKEN` es el identificador público de Cloudflare Web Analytics y se
+inyecta al HTML durante la compilación. No lo pegues manualmente en `index.html`.
+No pongas credenciales ni otros secretos en variables `VITE_`: se incluyen en
+el bundle público.
 
 ## Desarrollo
 
@@ -38,7 +42,9 @@ npm run palabras   # busca palabras prohibidas en los textos de la interfaz
 - **Build command:** `npm install && npm run build`
 - **Publish directory:** `dist`
 - **Rewrite rule:** `/*` → `/index.html`
-- **Variable:** `VITE_API_URL` = URL pública del servicio de la API
+- **Variables de compilación:**
+  - `VITE_API_URL` = URL pública del servicio de la API
+  - `VITE_CF_TOKEN` = token público de Cloudflare Web Analytics
 
 ## Dependencias de producción (versiones fijas)
 
@@ -65,7 +71,7 @@ npm run palabras   # busca palabras prohibidas en los textos de la interfaz
 - El plan `prueba` se muestra como «Periodo gratuito»; `pro` como «Pro».
 - «Pago de prueba» es texto legítimo del formulario de pago.
 - El valor de `?ref=` no se muestra; solo guarda la llegada y prellena el cupón.
-- Cada pantalla tiene sus tres momentos: cargando, sin datos y error.
+- Las pantallas que consultan datos distinguen carga, ausencia de datos y error; formularios y páginas estáticas no aplican.
 
 ## Enlace de referido (cupón automático)
 
@@ -85,7 +91,8 @@ El cupón `BIENVENIDA10` aparece visible con `data-cupon="BIENVENIDA10"` en la
 página de bienvenida, y se prellena automáticamente en el campo de cupón de la
 pantalla de pago.
 
-1. Reemplaza `PENDIENTE_URL_ABSOLUTA_DE_LA_IMAGEN` en `index.html` con la URL real de la imagen Open Graph.
-2. Pega el token de Cloudflare Web Analytics en el script del `index.html` y descomenta la línea.
-3. Configura `VITE_API_URL` en Render.
-4. Corre `npm run palabras` y `npm run build`: ambos deben pasar.
+`index.html` ya contiene las etiquetas Open Graph y el script de Cloudflare
+Web Analytics. Configura las dos variables anteriores en el entorno de
+compilación de Render; el script toma el token de `VITE_CF_TOKEN`.
+
+Antes de publicar, corre `npm run palabras` y `npm run build`.

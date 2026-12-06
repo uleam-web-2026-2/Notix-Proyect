@@ -12,7 +12,7 @@ export default function MiembrosPage() {
   const [errorInvitar, setErrorInvitar] = useState('')
   const [exitoInvitar, setExitoInvitar] = useState('')
 
-  const { data: miembros, isLoading, isError } = useQuery({
+  const { data: miembros, isLoading, isError, error: errorCargaMiembros } = useQuery({
     queryKey: ['compartidos', tableroId],
     queryFn: () => listarCompartidos(tableroId),
   })
@@ -67,7 +67,13 @@ export default function MiembrosPage() {
         <div style={{ background: 'white', borderRadius: '12px', padding: '1.5rem', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
           <h2 style={{ fontWeight: 600, marginBottom: '0.75rem', fontSize: '1rem' }}>Colaboradores activos</h2>
           {isLoading && <p style={{ color: '#64748b' }}>Cargando miembros…</p>}
-          {isError && <p role="alert" style={{ color: '#b91c1c' }}>No puedes ver los miembros de este tablero.</p>}
+          {isError && (
+            <p role="alert" style={{ color: '#b91c1c' }}>
+              {errorCargaMiembros instanceof ApiError && [401, 403].includes(errorCargaMiembros.status)
+                ? 'No puedes ver los miembros de este tablero.'
+                : 'No pudimos cargar los miembros. Inténtalo de nuevo.'}
+            </p>
+          )}
           {!isLoading && !isError && (!miembros || miembros.length === 0) && (
             <p style={{ color: '#64748b', fontSize: '0.875rem' }}>Aún no hay colaboradores.</p>
           )}

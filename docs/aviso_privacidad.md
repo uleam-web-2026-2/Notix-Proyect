@@ -14,8 +14,12 @@ estado) se almacenan para prestar el servicio.
 
 ## Quién los ve
 
-Solo los integrantes del tablero al que pertenece una tarea pueden verla.
-Ningún dato personal se comparte con terceros con fines comerciales.
+Los integrantes invitados a un tablero pueden ver las tareas de ese tablero.
+El equipo de Notix administra los datos de cuenta; los proveedores de
+infraestructura alojan el servicio, Cloudflare Web Analytics procesa métricas
+de visitas y el proveedor de IA recibe el texto que se envía al asistente.
+No vendemos datos personales ni enviamos al modelo el nombre, correo o
+identificador de cuenta.
 
 ## Analítica
 

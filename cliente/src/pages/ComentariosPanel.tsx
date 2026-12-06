@@ -19,7 +19,7 @@ export default function ComentariosPanel({ tareaId, onCerrar }: Props) {
   const [texto, setTexto] = useState('')
   const [error, setError] = useState('')
 
-  const { data: comentarios, isLoading } = useQuery({
+  const { data: comentarios, isLoading, isError, refetch } = useQuery({
     queryKey: ['comentarios', tareaId],
     queryFn: () => listarComentarios(tareaId),
   })
@@ -43,7 +43,12 @@ export default function ComentariosPanel({ tareaId, onCerrar }: Props) {
 
       <div style={{ flex: 1, overflowY: 'auto', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
         {isLoading && <p style={{ color: '#64748b', fontSize: '0.875rem' }}>Cargando comentarios…</p>}
-        {!isLoading && (!comentarios || comentarios.length === 0) && (
+        {isError && (
+          <p role="alert" style={{ color: '#b91c1c', fontSize: '0.875rem' }}>
+            No pudimos cargar los comentarios. <button onClick={() => { void refetch() }}>Reintentar</button>
+          </p>
+        )}
+        {!isLoading && !isError && (!comentarios || comentarios.length === 0) && (
           <p style={{ color: '#94a3b8', fontSize: '0.875rem', textAlign: 'center', marginTop: '2rem' }}>Sin comentarios aún.</p>
         )}
         {comentarios?.map(c => (

@@ -23,7 +23,7 @@ export default function PrivacidadPage() {
       <section style={{ marginBottom: '1.5rem' }}>
         <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '0.5rem' }}>Quién los ve</h2>
         <p style={{ color: '#475569', lineHeight: '1.6' }}>
-          Solo el equipo de Notix tiene acceso a tus datos. No vendemos ni compartimos tu información con terceros, salvo los proveedores de infraestructura que alojan el servicio.
+          El equipo de Notix tiene acceso a tus datos de cuenta. Las personas que invites a un tablero pueden ver su contenido. Los proveedores de infraestructura alojan el servicio; Cloudflare Web Analytics procesa métricas de visitas y, si usas el asistente, el proveedor de inteligencia artificial recibe el texto de la frase que envías. No vendemos tu información ni enviamos tu nombre, correo o datos de cuenta al modelo.
         </p>
       </section>
 

@@ -349,13 +349,13 @@ export default function TableroPage() {
     },
   })
 
-  const { data: tablero, isLoading: cargandoTablero } = useQuery({
+  const { data: tablero, isLoading: cargandoTablero, isError: errorCargandoTablero, error: detalleErrorTablero } = useQuery({
     queryKey: ['tablero', tableroId], queryFn: () => getTablero(tableroId),
   })
-  const { data: columnasData } = useQuery({
+  const { data: columnasData, isLoading: cargandoColumnas, isError: errorCargandoColumnas } = useQuery({
     queryKey: ['columnas', tableroId], queryFn: () => listarColumnas(tableroId), enabled: !!tableroId,
   })
-  const { data: todasLasTareas, isLoading: cargandoTareas } = useQuery({
+  const { data: todasLasTareas, isLoading: cargandoTareas, isError: errorCargandoTareas } = useQuery({
     queryKey: ['tareas', tableroId], queryFn: () => listarTareas(tableroId),
   })
 
@@ -531,6 +531,15 @@ export default function TableroPage() {
   }
 
   if (cargandoTablero) return <div style={{ padding: '2rem', color: '#64748b' }}>Cargando tablero…</div>
+  if (errorCargandoTablero) {
+    const sinAcceso = detalleErrorTablero instanceof ApiError &&
+      [401, 403, 404].includes(detalleErrorTablero.status)
+    return (
+      <div role="alert" style={{ padding: '2rem', color: '#b91c1c' }}>
+        {sinAcceso ? 'No tienes acceso a este tablero.' : 'No pudimos cargar el tablero. Inténtalo de nuevo.'}
+      </div>
+    )
+  }
   if (!tablero) return <div style={{ padding: '2rem', color: '#b91c1c' }}>No tienes acceso a este tablero.</div>
 
   const esDueno   = esPropietario(ctx)
@@ -600,6 +609,16 @@ export default function TableroPage() {
           <button onClick={() => setErrorPagina('')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#b91c1c', fontSize: '1rem' }}>✕</button>
         </div>
       )}
+      {errorCargandoColumnas && (
+        <p role="alert" style={{ background: '#fef2f2', color: '#b91c1c', padding: '0.6rem 1rem', fontSize: '0.875rem' }}>
+          No pudimos cargar las columnas. Inténtalo de nuevo.
+        </p>
+      )}
+      {errorCargandoTareas && (
+        <p role="alert" style={{ background: '#fef2f2', color: '#b91c1c', padding: '0.6rem 1rem', fontSize: '0.875rem' }}>
+          No pudimos cargar las tareas. Inténtalo de nuevo.
+        </p>
+      )}
       {avisoWS && (
         <div role="status" style={{ background: avisoWS === 'pago_aprobado' ? '#f0fdf4' : '#fef2f2', color: avisoWS === 'pago_aprobado' ? '#15803d' : '#b91c1c', padding: '0.6rem 1rem', fontSize: '0.875rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
           <span style={{ flex: 1 }}>{avisoWS === 'pago_aprobado' ? '✅ ¡Pago aprobado! El tablero ahora es Pro.' : '❌ El pago fue rechazado.'}</span>
@@ -610,10 +629,11 @@ export default function TableroPage() {
       {/* ── Kanban ── */}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <div className="nb-kanban">
+          {cargandoColumnas && <div style={{ color: 'rgba(255,255,255,0.7)' }}>Cargando columnas…</div>}
           {cargandoTareas && <div style={{ color: 'rgba(255,255,255,0.7)' }}>Cargando tareas…</div>}
 
           {/* Estado vacío */}
-          {!cargandoTareas && columnas.length === 0 && (
+          {!cargandoColumnas && !cargandoTareas && !errorCargandoColumnas && !errorCargandoTareas && columnas.length === 0 && (
             <div className="nb-vacio">
               <h2>Este tablero todavía no tiene columnas</h2>
               {esDueno ? (
@@ -667,6 +687,11 @@ export default function TableroPage() {
                     />
                   ))}
                 </SortableContext>
+                {!cargandoTareas && !errorCargandoTareas && tareasCol.length === 0 && (
+                  <p style={{ color: 'rgba(255,255,255,0.65)', fontSize: '0.8rem', padding: '0.5rem 0' }}>
+                    Sin tareas en esta columna.
+                  </p>
+                )}
 
                 <button className="nb-btn-add-tarea" onClick={() => abrirCrearTarea(col.id)}>
                   + Añadir tarea
