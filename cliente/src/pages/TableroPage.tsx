@@ -323,7 +323,12 @@ export default function TableroPage() {
   const usuario = obtenerUsuario()
 
   const [errorPagina,     setErrorPagina]     = useState('')
-  const [avisoWS,         setAvisoWS]         = useState<'pago_aprobado' | 'pago_rechazado' | ''>('')
+  const [avisoWS,         setAvisoWS]         = useState<
+    | { tipo: 'pago_aprobado' }
+    | { tipo: 'pago_rechazado' }
+    | { tipo: 'estado_cambiado'; tareaId: number }
+    | null
+  >(null)
   const [modalTarea,      setModalTarea]      = useState<null | { tipo: 'crear'; columnaId: number } | { tipo: 'editar'; tarea: Tarea }>(null)
   const [modalColumna,    setModalColumna]    = useState<null | 'crear' | { tipo: 'editar'; id: number; nombre: string } | { tipo: 'eliminar'; id: number }>(null)
   const [inputNombre,     setInputNombre]     = useState('')
@@ -338,13 +343,14 @@ export default function TableroPage() {
 
   useWebSocket({
     onAviso: (a: AvisoWS) => {
-      if (a.id === tableroId) {
+      if (a.tipo === 'estado_cambiado') {
+        qc.invalidateQueries({ queryKey: ['tareas', tableroId] })
+        setAvisoWS({ tipo: 'estado_cambiado', tareaId: a.id })
+      } else if (a.id === tableroId) {
         qc.invalidateQueries({ queryKey: ['tareas',  tableroId] })
         qc.invalidateQueries({ queryKey: ['tablero', tableroId] })
-        if (a.tipo === 'pago_aprobado')      setAvisoWS('pago_aprobado')
-        else if (a.tipo === 'pago_rechazado') setAvisoWS('pago_rechazado')
-      } else if (a.tipo === 'estado_cambiado') {
-        qc.invalidateQueries({ queryKey: ['tareas', tableroId] })
+        if (a.tipo === 'pago_aprobado')      setAvisoWS({ tipo: 'pago_aprobado' })
+        else if (a.tipo === 'pago_rechazado') setAvisoWS({ tipo: 'pago_rechazado' })
       }
     },
   })
@@ -620,9 +626,15 @@ export default function TableroPage() {
         </p>
       )}
       {avisoWS && (
-        <div role="status" style={{ background: avisoWS === 'pago_aprobado' ? '#f0fdf4' : '#fef2f2', color: avisoWS === 'pago_aprobado' ? '#15803d' : '#b91c1c', padding: '0.6rem 1rem', fontSize: '0.875rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <span style={{ flex: 1 }}>{avisoWS === 'pago_aprobado' ? '✅ ¡Pago aprobado! El tablero ahora es Pro.' : '❌ El pago fue rechazado.'}</span>
-          <button onClick={() => setAvisoWS('')} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1rem' }}>✕</button>
+        <div role="status" style={{ background: avisoWS.tipo === 'pago_aprobado' ? '#f0fdf4' : avisoWS.tipo === 'estado_cambiado' ? '#eff6ff' : '#fef2f2', color: avisoWS.tipo === 'pago_aprobado' ? '#15803d' : avisoWS.tipo === 'estado_cambiado' ? '#1d4ed8' : '#b91c1c', padding: '0.6rem 1rem', fontSize: '0.875rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <span style={{ flex: 1 }}>
+            {avisoWS.tipo === 'pago_aprobado'
+              ? '✅ ¡Pago aprobado! El tablero ahora es Pro.'
+              : avisoWS.tipo === 'pago_rechazado'
+                ? '❌ El pago fue rechazado.'
+                : `El estado de la tarea #${avisoWS.tareaId} se actualizó.`}
+          </span>
+          <button onClick={() => setAvisoWS(null)} aria-label="Cerrar aviso" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1rem' }}>✕</button>
         </div>
       )}
 
