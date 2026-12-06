@@ -24,4 +24,4 @@
 |---|---|
 | Estadísticas de la publicación en la red social | ![Estadísticas-Insta](./Estadi%CC%81sticas-Insta.jpg) |
 | Analítica web | ![Estadísticas1-Tool](./Estadi%CC%81sticas1-Tool.jpg) / ![Estadísticas2-Tool](./Estadi%CC%81sticas2-Tool.jpg) |
-| Consulta del embudo | |
+| Consulta del embudo | ![Embudo1](./Embudo2.jpg)![Embudo1](./Embudo2.jpg) |
