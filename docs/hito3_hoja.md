@@ -11,7 +11,7 @@ Pareja: (usuario de GitHub) · Producto: Notix
 | Elemento | Valor |
 |---|---|
 | API | `https://notix-proyect.onrender.com` |
-| Microservicio de pagos | PENDIENTE — URL propia de Render una vez publicado |
+| Microservicio de pagos | `https://notix-proyect-1.onrender.com` |
 | Cliente / página de entrada | `https://notix-mycd.onrender.com` |
 | Servidor MCP | `https://notix-proyect.onrender.com/mcp` |
 | Contrato publicado | `https://notix-proyect.onrender.com/api.html` |
@@ -63,28 +63,28 @@ Authorization: Bearer <token-colaborador>
 **Plataforma:** aplicación web (React + TypeScript + Vite).
 **Cómo se abre:** `https://notix-mycd.onrender.com`
 
-### Pantallas del rol Propietario
+La tabla refleja rutas y textos del cliente. «—» significa que no aplica a una
+pantalla estática o formulario sin consulta de datos.
 
-| Pantalla | Ruta cliente | Rutas API que llama | Mensaje de carga | Mensaje sin datos | Mensaje de error |
-|---|---|---|---|---|---|
-| Bienvenida / landing | `/` | — | — | — | — |
-| Inicio de sesión | `/login` | `POST /login` | «Estamos conectando con el servidor, puede tardar un momento.» | — | «Correo o clave incorrectos.» / «No pudimos conectar con el servidor. Inténtalo de nuevo en unos minutos.» |
-| Registro | `/registro` | `POST /registro` | «Registrando…» | — | «No pudimos crear la cuenta. Inténtalo de nuevo.» |
-| Aviso de privacidad | `/privacidad` | — | — | — | — |
-| Mis tableros | `/tableros` | `GET /tableros` | «Cargando tableros…» | «Aún no tienes tableros. Crea el primero.» | «No pudimos conectar con el servidor. Inténtalo de nuevo en unos minutos.» |
-| Tablero Kanban | `/tableros/:id` | `GET /tableros/:id` · `GET /tableros/:id/columnas` · `GET /tableros/:id/tareas` | «Cargando tablero…» / «Cargando tareas…» | «Este tablero todavía no tiene columnas» | «No tienes acceso a este tablero.» |
-| Miembros del tablero | `/tableros/:id/miembros` | `GET /tableros/:id/compartidos` · `POST /tableros/:id/compartidos` · `DELETE /compartidos/:id` | «Cargando miembros…» | «Aún no hay colaboradores.» | «No puedes ver los miembros de este tablero.» |
-| Pago del tablero | `/tableros/:id/pago` | `POST /tableros/:id/pago` · `GET /tableros/:id/pago` | «Cargando tablero…» | «Sin pagos registrados.» | «No pudimos cargar el tablero. Inténtalo de nuevo.» |
-| Reportes GraphQL | `/reportes` | `POST /graphql` (tareasPorColumna · tareasPorPrioridad) | «Cargando reportes…» | «Aún no tienes tareas en tus tableros.» | «Solo el propietario puede ver reportes.» |
-| Mi perfil | `/perfil` | `GET /usuarios/:id` | «Cargando perfil…» | — | «No pudimos cargar tu perfil. Inténtalo de nuevo.» |
-| Asistente IA (modal dentro del tablero) | `/tableros/:id` | `POST /tareas/interpretar` | «Interpretando tu frase…» | — | «El asistente no está disponible en este momento. Puedes llenar el formulario a mano.» / «Alcanzaste el límite de uso de la IA. Inténtalo en una hora.» |
+| Rol | Pantalla | Ruta cliente | Rutas API que llama | Mensaje de carga | Mensaje sin datos | Mensaje de error |
+|---|---|---|---|---|---|---|
+| Público | Bienvenida | `/` | — | — | — | — |
+| Público | Registro | `/registro` | `POST /registro` | «Creando tu cuenta…» y «Estamos conectando con el servidor, puede tardar un momento.» | — | 409: «Ese correo ya tiene una cuenta. Inicia sesión.»; 429: «Demasiadas solicitudes. Espera un momento.»; otros: mensaje de API o «No se pudo conectar con el servidor.» |
+| Público | Inicio de sesión | `/login` | `POST /login` | «Iniciando sesión…» y «Estamos conectando con el servidor, puede tardar un momento.» | — | 401: «Correo o clave incorrectos.»; 429: «Demasiados intentos seguidos. Espera un momento e inténtalo de nuevo.»; otros: «No pudimos conectar con el servidor. Inténtalo de nuevo en unos minutos.» |
+| Público | Aviso de privacidad | `/privacidad` | — | — | — | — |
+| Propietario y colaborador | Mis tableros | `/tableros` | `GET /tableros`; `POST /tableros`; `PATCH /tableros/:id`; `DELETE /tableros/:id` | «Cargando tableros…» | «Aún no tienes tableros. Crea el primero.» | «No pudimos conectar con el servidor. Inténtalo de nuevo en unos minutos.»; las mutaciones muestran el mensaje de API o uno específico de la acción |
+| Propietario y colaborador | Tablero Kanban | `/tableros/:id` | `GET /tableros/:id`; `GET /tableros/:id/columnas`; `GET /tableros/:id/tareas`; `POST /tableros/:id/columnas`; `PATCH /columnas/:id`; `DELETE /columnas/:id`; `POST /tareas`; `PATCH /tareas/:id`; `PATCH /tareas/:id/estado`; `DELETE /tareas/:id`; `GET /ws` | «Cargando tablero…», «Cargando columnas…» y «Cargando tareas…» | «Este tablero todavía no tiene columnas»; en una columna vacía, «Sin tareas en esta columna.» | Sin acceso: «No tienes acceso a este tablero.»; otro error: «No pudimos cargar el tablero. Inténtalo de nuevo.»; errores de datos: «No pudimos cargar las columnas. Inténtalo de nuevo.» / «No pudimos cargar las tareas. Inténtalo de nuevo.» |
+| Propietario y colaborador | Comentarios (panel del tablero) | `/tableros/:id` | `GET /tareas/:id/comentarios`; `POST /tareas/:id/comentarios` | «Cargando comentarios…» | «Sin comentarios aún.» | «No pudimos cargar los comentarios.» (con botón «Reintentar»); crear: mensaje de API o «Error al crear el comentario.» |
+| Propietario | Miembros del tablero | `/tableros/:id/miembros` | `GET /tableros/:id/compartidos`; `POST /tableros/:id/compartidos`; `DELETE /compartidos/:id` | «Cargando miembros…» | «Aún no hay colaboradores.» | 401/403: «No puedes ver los miembros de este tablero.»; otros: «No pudimos cargar los miembros. Inténtalo de nuevo.» |
+| Propietario | Pago del tablero | `/tableros/:id/pago` | `GET /tableros/:id`; `GET /tableros/:id/pago`; `POST /tableros/:id/pago`; `GET /ws` | «Cargando tablero…» y «Consultando el estado del pago…» | «Sin pagos registrados.» (404 al consultar) | «No pudimos cargar el tablero. Inténtalo de nuevo.» o «No pudimos consultar el estado del pago. Inténtalo de nuevo.» (con botón «Reintentar»); errores al pagar: 409/422 muestran mensaje específico |
+| Propietario | Reportes GraphQL | `/reportes` | `POST /graphql` (`tareasPorColumna` y `tareasPorPrioridad`) | «Cargando reportes…» | «Aún no tienes tareas en tus tableros.» | 403: «Solo el propietario puede ver reportes.»; otros: «No pudimos cargar los reportes. Inténtalo de nuevo.» |
+| Propietario y colaborador | Mi perfil | `/perfil` | `GET /usuarios/:id` | «Cargando perfil…» | — | «No pudimos cargar tu perfil. Inténtalo de nuevo.» |
+| Propietario | Asistente IA (modal del tablero) | `/tableros/:id` | `POST /tareas/interpretar` | «Interpretando tu frase…» | — | 429: «Usaste el asistente demasiadas veces en la última hora. Puedes seguir llenando el formulario a mano.»; 503: «El asistente no está disponible en este momento. Puedes llenar el formulario a mano.»; otros: «No se entendió la frase. Intenta con algo como: «el viernes entregar el informe».» o «No se pudo conectar con el servidor.» |
 
-### Pantallas del rol Colaborador
-
-El colaborador ve las mismas pantallas excepto:
-- **Reportes** (`/reportes`): recibe 403, muestra «Solo el propietario puede ver reportes.»
-- **Miembros**, **Pago**, botones de columna y cambio de estado: ocultos o 403.
-- En el tablero: puede crear tareas y comentarios; no puede cambiar estado, crear/eliminar columnas ni invitar.
+El colaborador comparte las pantallas de tableros, tablero, comentarios y perfil.
+No ve Reportes, Miembros ni el botón de Pago; si intenta abrir directamente
+Reportes o Pago, la API rechaza la petición. En el tablero puede crear tareas
+y comentarios, pero no gestionar columnas ni cambiar estados.
 
 ---
 

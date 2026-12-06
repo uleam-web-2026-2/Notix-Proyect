@@ -16,12 +16,19 @@ export default function PagoPage() {
   const { id } = useParams<{ id: string }>()
   const tableroId = Number(id)
   const qc = useQueryClient()
-  // Si hay ref guardado (llegó por el enlace), el cupón se prellena.
-  // El ref no se muestra; solo actúa como señal.
   const [tarjeta, setTarjeta] = useState('')
+  const [cvc, setCvc] = useState('')
+  const [vencimiento, setVencimiento] = useState('')          // "MM/AA"
+  const [errorVencimiento, setErrorVencimiento] = useState('')
   const [cupon, setCupon] = useState(obtenerRef() ? 'BIENVENIDA10' : '')
   const [mensaje, setMensaje] = useState('')
   const [aviso, setAviso] = useState<'pago_aprobado' | 'pago_rechazado' | ''>('')
+
+  // Monto base y descuento visual (el descuento real lo calcula el backend)
+  const MONTO_BASE = 100 // centavos
+  const DESCUENTO_CUPON = 10 // centavos para BIENVENIDA10
+  const cuponValido = cupon.trim().toUpperCase() === 'BIENVENIDA10'
+  const montoEstimado = cuponValido ? MONTO_BASE - DESCUENTO_CUPON : MONTO_BASE
 
   const { data: tablero, isLoading: cargandoTablero, isError: errorTablero } = useQuery({ queryKey: ['tablero', tableroId], queryFn: () => getTablero(tableroId) })
   const {
@@ -103,6 +110,27 @@ export default function PagoPage() {
     return v.replace(/\D/g, '').slice(0, 16).replace(/(.{4})/g, '$1 ').trim()
   }
 
+  // Vencimiento: formato MM/AA, solo acepta mes 01-12 y año >= año actual
+  function formatVencimiento(v: string) {
+    const digits = v.replace(/\D/g, '').slice(0, 4)
+    if (digits.length <= 2) return digits
+    return digits.slice(0, 2) + '/' + digits.slice(2)
+  }
+
+  function validarVencimiento(v: string): string {
+    const match = v.match(/^(\d{2})\/(\d{2})$/)
+    if (!match) return 'Formato inválido. Usa MM/AA.'
+    const mes = parseInt(match[1], 10)
+    const anio = 2000 + parseInt(match[2], 10)
+    if (mes < 1 || mes > 12) return 'El mes debe estar entre 01 y 12.'
+    const hoy = new Date()
+    const expiry = new Date(anio, mes - 1, 1)
+    // Es válida si el mes de vencimiento es este mes o posterior
+    if (expiry < new Date(hoy.getFullYear(), hoy.getMonth(), 1))
+      return 'La tarjeta está vencida.'
+    return ''
+  }
+
   const esPro = tablero?.plan === 'pro'
 
   return (
@@ -182,29 +210,91 @@ export default function PagoPage() {
             {/* Formulario de pago de prueba */}
             {!cargandoTablero && !errorTablero && !cargandoPago && !errorPagoNoDisponible && (
               <div style={{ background: 'white', borderRadius: '12px', padding: '1.5rem', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
-                <h2 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '1rem' }}>Pago de prueba</h2>
+                <h2 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.25rem' }}>Pago de prueba</h2>
+                {/* Aviso de simulación */}
+                <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: '6px', padding: '0.5rem 0.75rem', marginBottom: '0.75rem', fontSize: '0.78rem', color: '#92400e' }}>
+                  ⚠️ Este es un pago simulado. No uses datos reales de tarjeta.
+                </div>
                 <p style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '0.75rem' }}>
-                  Tarjetas de demo:<br />
-                  <code style={{ background: '#f1f5f9', padding: '0.1rem 0.3rem', borderRadius: '4px' }}>{TARJETA_APROBADA}</code> (se aprueba) ·{' '}
-                  <code style={{ background: '#f1f5f9', padding: '0.1rem 0.3rem', borderRadius: '4px' }}>{TARJETA_RECHAZADA}</code> (se rechaza)
+                  Tarjetas de simulación:<br />
+                  <code style={{ background: '#f1f5f9', padding: '0.1rem 0.3rem', borderRadius: '4px' }}>{TARJETA_APROBADA}</code> → aprobado ·{' '}
+                  <code style={{ background: '#f1f5f9', padding: '0.1rem 0.3rem', borderRadius: '4px' }}>{TARJETA_RECHAZADA}</code> → rechazado<br />
+                  CVC: cualquier número de 3 dígitos. Vencimiento: cualquier fecha futura.
                 </p>
                 {mensaje && (
                   <p role="alert" style={{ color: '#b91c1c', fontSize: '0.875rem', marginBottom: '0.75rem' }}>{mensaje}</p>
                 )}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  {/* Número de tarjeta */}
                   <div>
                     <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Número de tarjeta</label>
-                    <input value={tarjeta} onChange={e => setTarjeta(formatTarjeta(e.target.value))} placeholder="1234 5678 9012 3456" maxLength={19}
+                    <input value={tarjeta} onChange={e => setTarjeta(formatTarjeta(e.target.value))}
+                      placeholder="1234 5678 9012 3456" maxLength={19} autoComplete="cc-number"
                       style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem', fontFamily: 'monospace', letterSpacing: '0.1em' }} />
                   </div>
+                  {/* Vencimiento + CVC en fila */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Válida hasta</label>
+                      <input value={vencimiento}
+                        onChange={e => {
+                          const v = formatVencimiento(e.target.value)
+                          setVencimiento(v)
+                          if (v.length === 5) setErrorVencimiento(validarVencimiento(v))
+                          else setErrorVencimiento('')
+                        }}
+                        placeholder="MM/AA" maxLength={5} autoComplete="cc-exp"
+                        style={{ width: '100%', border: `1px solid ${errorVencimiento ? '#fca5a5' : '#cbd5e1'}`, borderRadius: '6px', padding: '0.5rem 0.75rem', fontFamily: 'monospace' }} />
+                      {errorVencimiento && <p style={{ color: '#b91c1c', fontSize: '0.75rem', marginTop: '0.2rem' }}>{errorVencimiento}</p>}
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>CVC</label>
+                      <input value={cvc} onChange={e => setCvc(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                        placeholder="123" maxLength={4} autoComplete="cc-csc"
+                        style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem', fontFamily: 'monospace', letterSpacing: '0.15em' }} />
+                    </div>
+                  </div>
+                  {/* Cupón */}
                   <div>
                     <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Cupón (opcional)</label>
                     <input value={cupon} onChange={e => setCupon(e.target.value.toUpperCase())} placeholder="BIENVENIDA10"
                       style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem' }} />
+                    {cuponValido && (
+                      <p style={{ fontSize: '0.78rem', color: '#15803d', marginTop: '0.25rem' }}>
+                        ✓ Cupón aplicado: descuento de {DESCUENTO_CUPON} centavos
+                      </p>
+                    )}
                   </div>
-                  <button onClick={() => hacerPago.mutate()} disabled={hacerPago.isPending || !tarjeta}
-                    style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', padding: '0.75rem', fontWeight: 600, opacity: hacerPago.isPending || !tarjeta ? 0.6 : 1 }}>
-                    {hacerPago.isPending ? 'Procesando…' : 'Pagar (100 centavos)'}
+                  {/* Resumen del monto */}
+                  <div style={{ background: '#f8fafc', borderRadius: '8px', padding: '0.75rem', fontSize: '0.875rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: '#64748b' }}>Precio base</span>
+                      <span>{MONTO_BASE} centavos</span>
+                    </div>
+                    {cuponValido && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#15803d' }}>
+                        <span>Descuento ({cupon.trim()})</span>
+                        <span>− {DESCUENTO_CUPON} centavos</span>
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, borderTop: '1px solid #e2e8f0', marginTop: '0.5rem', paddingTop: '0.5rem' }}>
+                      <span>Total estimado</span>
+                      <span>{montoEstimado} centavos</span>
+                    </div>
+                  </div>
+                  {/* Botón pagar */}
+                  <button
+                    onClick={() => {
+                      // Validar vencimiento antes de enviar
+                      if (vencimiento.length === 5) {
+                        const err = validarVencimiento(vencimiento)
+                        if (err) { setErrorVencimiento(err); return }
+                      }
+                      hacerPago.mutate()
+                    }}
+                    disabled={hacerPago.isPending || !tarjeta || !cvc || !vencimiento || !!errorVencimiento}
+                    style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', padding: '0.75rem', fontWeight: 600, opacity: (hacerPago.isPending || !tarjeta || !cvc || !vencimiento || !!errorVencimiento) ? 0.6 : 1, cursor: (hacerPago.isPending || !tarjeta || !cvc || !vencimiento || !!errorVencimiento) ? 'not-allowed' : 'pointer' }}>
+                    {hacerPago.isPending ? 'Procesando…' : `Pagar ${montoEstimado} centavos${cuponValido ? ' (con descuento)' : ''}`}
                   </button>
                 </div>
               </div>
