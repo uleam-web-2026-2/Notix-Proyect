@@ -502,14 +502,12 @@ tienen soluciones directas en el ecosistema React.
 
 ### 6. Qué cambiaron por las pruebas con usuarios
 
-> *Pendiente. Se registra después de realizar las cinco pruebas con usuarios
-> (criterio 1.3) y aplicar los cambios.*
-
 #### Qué cambiamos
-*(pendiente)*
+Añadimos el botón de 'Actualizar Plan' a la página inicial 'Mis Tableros' y movimos la ubicación del botón 'Miembros' dentro del tablero para que sea más visible para nuestros usuarios.
 
 #### Por qué
-*(pendiente)*
+El Botón de Actualizar Plan solo era visible dentro de algún tablero y para agilizar las funcionalidades lo colocamos también en nuestra pantalla de inicio. 
+El botón de Miembros se encontraba oculto tras un menú desplegable y al ser una funcionalidad importante debía ser más visible para que nuestros usuarios puedan encontrarlo sin necesidad de ayuda y el sistema fuera más intuitivo.
 
 ---
 
