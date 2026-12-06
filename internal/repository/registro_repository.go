@@ -59,11 +59,20 @@ func (r *RegistroRepository) CrearCuentaYEmbudo(datos models.DatosRegistro, clav
 		if err := tx.Create(&cuenta).Error; err != nil {
 			return traducirDuplicado(err)
 		}
+		// registrado_en se calcula ANTES que llegada_en y llegada nunca puede
+		// quedar por delante del registro: si el reloj retrocede entre el
+		// servicio y aquí (NTP), el CHECK (llegada_en <= registrado_en) de la
+		// migración 0002 rompería el INSERT. Por eso se recorta llegada al
+		// registrado, solo en ese caso borde.
+		registrado := time.Now().UTC()
+		if llegada.IsZero() || llegada.After(registrado) {
+			llegada = registrado
+		}
 		evento := models.EventoEmbudo{
 			UsuarioID:    usuario.ID,
 			Origen:       datos.Origen,
 			LlegadaEn:    llegada,
-			RegistradoEn: time.Now().UTC(),
+			RegistradoEn: registrado,
 		}
 		if err := tx.Create(&evento).Error; err != nil {
 			return traducirDuplicado(err)
