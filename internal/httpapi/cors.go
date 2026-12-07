@@ -23,6 +23,14 @@ func withCORS(origen string, next http.Handler) http.Handler {
 	origen = strings.TrimRight(origen, "/")
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// El WebSocket no pasa por el CORS del navegador: su handshake valida
+		// el Origin el propio manejador (OriginPatterns). Ademas el envoltorio
+		// de abajo rompia el upgrade (avisos que no llegaban), asi que las
+		// conexiones de upgrade van directo, sin envolver.
+		if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+			next.ServeHTTP(w, r)
+			return
+		}
 		reqOrigen := strings.TrimRight(r.Header.Get("Origin"), "/")
 		if reqOrigen != origen {
 			next.ServeHTTP(w, r)

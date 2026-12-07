@@ -52,6 +52,7 @@ services:
       # en el .env.
       PROVEEDOR_IA: ${PROVEEDOR_IA:-gemini}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-clave-invalida-demo}
+      CORS_ORIGEN: ${CORS_ORIGEN:-http://localhost:5173}
     ports:
       - "${PORT:-8080}:${PORT:-8080}"
 

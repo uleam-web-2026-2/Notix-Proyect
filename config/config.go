@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"strconv"
 	"time"
 
@@ -135,8 +136,8 @@ func Load() (Config, error) {
 		LimiteIA:            limiteIA,
 		RegistroLimite:      limiteRegistro,
 		InvitarLimite:       limiteInvitar,
-		CORSOrigen:          envOrDefault("CORS_ORIGEN", "http://localhost:5173"),
-		WSOrigenDemo:        os.Getenv("WS_ORIGEN_DEMO"),
+		CORSOrigen:          strings.TrimRight(envOrDefault("CORS_ORIGEN", "http://localhost:5173"), "/"),
+		WSOrigenDemo:        strings.TrimRight(os.Getenv("WS_ORIGEN_DEMO"), "/"),
 	}, nil
 }
 
