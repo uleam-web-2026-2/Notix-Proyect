@@ -42,7 +42,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: go test ./... -v
+      - run: go test -p 1 ./... -v
 
   # Hito 3: pagos es otro módulo (su propio go.mod): «go test ./...» de la
   # raíz no entra en pagos/. Sus pruebas corren aparte, con un PostgreSQL
