@@ -1,6 +1,7 @@
 package transporte
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +23,16 @@ func (a *almacenPagosCriterios) Guardar(t *tableros.Tablero) error     { a.table
 type pagosCriterios struct {
 	filas    []tableros.SolicitudPago
 	mensajes []tableros.PedidoCobro
+}
+
+type avisadorCriterios struct {
+	avisos []services.Aviso
+	quien  []string
+}
+
+func (a *avisadorCriterios) Enviar(quien string, aviso services.Aviso) {
+	a.quien = append(a.quien, quien)
+	a.avisos = append(a.avisos, aviso)
 }
 
 func (p *pagosCriterios) PedirCobro(s *tableros.SolicitudPago, m tableros.PedidoCobro) error {
@@ -91,7 +102,10 @@ func (p *pagosCriterios) ConfirmarPagoLocal(boardID, userID uint, comprobante st
 	if s.Estado != tableros.PagoPendiente {
 		return s, tableros.ErrPagoEnCurso
 	}
-	if s.Metodo != tableros.MetodoEfectivo {
+	if s.Metodo == tableros.MetodoDeUna && strings.TrimSpace(comprobante) == "" {
+		return s, tableros.ErrInvalido
+	}
+	if s.Metodo != tableros.MetodoEfectivo && s.Metodo != tableros.MetodoDeUna {
 		return s, tableros.ErrTransicion
 	}
 	for i := range p.filas {
@@ -206,6 +220,155 @@ func TestCriterio8_EfectivoSeConfirmaSinComprobanteYVenceEnDosHoras(t *testing.T
 	}
 	if nuevo, err := svc2.PagarConMetodo(7, 42, tableros.MetodoEfectivo, "", ""); err != nil || nuevo.Clave == creada.Clave {
 		t.Fatalf("un pago vencido debe permitir una nueva solicitud: %+v error=%v", nuevo, err)
+	}
+}
+
+func TestCriterio1_DeUnaDevuelveReferenciaYQuedaPendiente(t *testing.T) {
+	repo, svc, pagos, h := rutasPagosCriterios()
+	res := peticionPago(t, h, http.MethodPost, "/tableros/7/pago", `{"metodo":"deuna"}`, "propietario")
+	if res.Code != http.StatusAccepted {
+		t.Fatalf("solicitud DeUna: got %d: %s", res.Code, res.Body)
+	}
+	sol, err := svc.VerPago(7, 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sol.Metodo != tableros.MetodoDeUna || sol.Estado != tableros.PagoPendiente || !strings.HasPrefix(sol.Referencia, "DN-") {
+		t.Fatalf("solicitud DeUna inesperada: %+v", sol)
+	}
+	if sol.ExpiraEn == nil || time.Until(*sol.ExpiraEn) < 23*time.Hour {
+		t.Fatalf("DeUna no vence en 24 horas: expira=%v", sol.ExpiraEn)
+	}
+	if repo.tablero.Plan != tableros.PlanPrueba || len(pagos.mensajes) != 0 {
+		t.Fatalf("DeUna cambió el plan o fue enviada a pagos/: plan=%s mensajes=%d", repo.tablero.Plan, len(pagos.mensajes))
+	}
+	var response PagoRespuesta
+	if err := json.Unmarshal(res.Body.Bytes(), &response); err != nil || response.Referencia != sol.Referencia {
+		t.Fatalf("la API no devolvió la referencia: response=%+v error=%v", response, err)
+	}
+}
+
+func TestCriterio2_SoloPropietarioConfirmaDeUnaConComprobante(t *testing.T) {
+	_, _, _, h := rutasPagosCriterios()
+	if res := peticionPago(t, h, http.MethodPost, "/tableros/7/pago", `{"metodo":"deuna"}`, "propietario"); res.Code != http.StatusAccepted {
+		t.Fatalf("crear solicitud DeUna: %d %s", res.Code, res.Body)
+	}
+	if res := peticionPago(t, h, http.MethodPost, "/tableros/7/pago/confirmar", `{"comprobante":"123456"}`, "colaborador"); res.Code != http.StatusForbidden {
+		t.Fatalf("el colaborador debía recibir 403, recibió %d", res.Code)
+	}
+	if res := peticionPago(t, h, http.MethodPost, "/tableros/7/pago/confirmar", `{}`, "propietario"); res.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("DeUna sin comprobante debía recibir 422, recibió %d: %s", res.Code, res.Body)
+	}
+	if res := peticionPago(t, h, http.MethodPost, "/tableros/7/pago/confirmar", `{"comprobante":"123456"}`, "propietario"); res.Code != http.StatusOK {
+		t.Fatalf("propietario con comprobante: %d %s", res.Code, res.Body)
+	}
+}
+
+func TestCriterio3_ConfirmarDeUnaPasaElTableroAProYAvisa(t *testing.T) {
+	repo, svc, _, h := rutasPagosCriterios()
+	avisador := &avisadorCriterios{}
+	svc.AvisarCon(avisador)
+	if res := peticionPago(t, h, http.MethodPost, "/tableros/7/pago", `{"metodo":"deuna"}`, "propietario"); res.Code != http.StatusAccepted {
+		t.Fatalf("crear solicitud DeUna: %d %s", res.Code, res.Body)
+	}
+	res := peticionPago(t, h, http.MethodPost, "/tableros/7/pago/confirmar", `{"comprobante":"voucher-42"}`, "propietario")
+	if res.Code != http.StatusOK {
+		t.Fatalf("confirmar DeUna: %d %s", res.Code, res.Body)
+	}
+	if repo.tablero.Plan != tableros.PlanPro || len(avisador.avisos) != 1 || avisador.avisos[0].Tipo != "pago_aprobado" || avisador.avisos[0].ID != 7 || avisador.avisos[0].Estado != tableros.PlanPro || avisador.quien[0] != "42" {
+		t.Fatalf("confirmación no actualizó el plan y el aviso: plan=%s avisos=%+v", repo.tablero.Plan, avisador.avisos)
+	}
+}
+
+func TestCriterio4_UnTableroPagadoNoPuedeVolverAPagarse(t *testing.T) {
+	_, svc, _, h := rutasPagosCriterios()
+	if res := peticionPago(t, h, http.MethodPost, "/tableros/7/pago", `{"metodo":"efectivo"}`, "propietario"); res.Code != http.StatusAccepted {
+		t.Fatalf("crear solicitud: %d %s", res.Code, res.Body)
+	}
+	if res := peticionPago(t, h, http.MethodPost, "/tableros/7/pago/confirmar", "", "propietario"); res.Code != http.StatusOK {
+		t.Fatalf("confirmar efectivo: %d %s", res.Code, res.Body)
+	}
+	for _, request := range []struct{ metodo, tarjeta string }{
+		{tableros.MetodoTarjeta, "4242424242424242"},
+		{tableros.MetodoDeUna, ""},
+		{tableros.MetodoEfectivo, ""},
+	} {
+		if _, err := svc.PagarConMetodo(7, 42, request.metodo, request.tarjeta, ""); !errors.Is(err, tableros.ErrTransicion) {
+			t.Fatalf("un pago por %s no debía permitir segundo cobro: %v", request.metodo, err)
+		}
+	}
+}
+
+func TestCriterio5_DeUnaVenceSinEsperar24Horas(t *testing.T) {
+	_, svc, pagos, h := rutasPagosCriterios()
+	if res := peticionPago(t, h, http.MethodPost, "/tableros/7/pago", `{"metodo":"deuna"}`, "propietario"); res.Code != http.StatusAccepted {
+		t.Fatalf("crear solicitud DeUna: %d %s", res.Code, res.Body)
+	}
+	pasada := time.Now().Add(-time.Second)
+	pagos.filas[0].ExpiraEn = &pasada
+	actual, err := svc.VerPago(7, 42)
+	if err != nil || actual.Estado != tableros.PagoVencido {
+		t.Fatalf("DeUna vencido: estado=%s error=%v", actual.Estado, err)
+	}
+	if _, err := svc.ConfirmarPago(7, 42, "123456"); !errors.Is(err, tableros.ErrPagoVencido) {
+		t.Fatalf("un pago vencido no debía confirmarse: %v", err)
+	}
+}
+
+func TestCriterio6_DeUnaVencidoPermiteNuevoPagoConTarjetaODeUna(t *testing.T) {
+	for _, metodo := range []string{tableros.MetodoTarjeta, tableros.MetodoDeUna} {
+		t.Run(metodo, func(t *testing.T) {
+			_, svc, pagos, _ := rutasPagosCriterios()
+			viejo, err := svc.PagarConMetodo(7, 42, tableros.MetodoDeUna, "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			pasada := time.Now().Add(-time.Second)
+			pagos.filas[0].ExpiraEn = &pasada
+			if _, err := svc.VerPago(7, 42); err != nil {
+				t.Fatal(err)
+			}
+			var nuevo tableros.SolicitudPago
+			if metodo == tableros.MetodoTarjeta {
+				nuevo, err = svc.PagarConMetodo(7, 42, metodo, "4242424242424242", "")
+			} else {
+				nuevo, err = svc.PagarConMetodo(7, 42, metodo, "", "")
+			}
+			if err != nil || nuevo.Clave == viejo.Clave {
+				t.Fatalf("no se pudo reintentar con %s: pago=%+v error=%v", metodo, nuevo, err)
+			}
+			if metodo == tableros.MetodoDeUna && nuevo.Referencia == viejo.Referencia {
+				t.Fatalf("la nueva solicitud DeUna reutilizó la referencia %q", nuevo.Referencia)
+			}
+		})
+	}
+}
+
+type reportePagosCriterios struct {
+	filas []tableros.ResumenPagoPorMetodo
+}
+
+func (r reportePagosCriterios) PagosPorMetodo() ([]tableros.ResumenPagoPorMetodo, error) {
+	return r.filas, nil
+}
+
+func TestCriterio7_GraphQLAgrupaLosReportesPorMetodo(t *testing.T) {
+	mux := http.NewServeMux()
+	auth := authenticadorDePrueba{tokens: map[string]services.TokenClaims{
+		"propietario": {UserID: 42, Role: models.RolPropietario},
+		"colaborador": {UserID: 51, Role: models.RolColaborador},
+	}}
+	RegistrarReportesGraphQL(mux, auth, reportePagosCriterios{filas: []tableros.ResumenPagoPorMetodo{
+		{Metodo: tableros.MetodoDeUna, Cantidad: 2, MontoCobrado: 180},
+		{Metodo: tableros.MetodoEfectivo, Cantidad: 1, MontoCobrado: 100},
+	}})
+	query := `{"query":"{ pagosPorMetodo { metodo cantidad montoCobrado } }"}`
+	if res := peticionPago(t, mux, http.MethodPost, "/graphql", query, "colaborador"); res.Code != http.StatusForbidden {
+		t.Fatalf("el colaborador debía recibir 403: %d %s", res.Code, res.Body)
+	}
+	res := peticionPago(t, mux, http.MethodPost, "/graphql", query, "propietario")
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"metodo":"deuna"`) || !strings.Contains(res.Body.String(), `"cantidad":2`) || !strings.Contains(res.Body.String(), `"metodo":"efectivo"`) || !strings.Contains(res.Body.String(), `"montoCobrado":100`) {
+		t.Fatalf("el reporte no separó métodos de pago: %d %s", res.Code, res.Body)
 	}
 }
 

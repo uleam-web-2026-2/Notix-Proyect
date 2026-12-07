@@ -30,6 +30,7 @@ const (
 	PagoAnulado   = "anulado"
 
 	MetodoTarjeta  = "tarjeta"
+	MetodoDeUna    = "deuna"
 	MetodoEfectivo = "efectivo"
 )
 
@@ -109,6 +110,18 @@ type RepositorioPagosLocales interface {
 	ConfirmarPagoLocal(tableroID, usuarioID uint, comprobante string, ahora time.Time) (SolicitudPago, error)
 	CancelarPago(tableroID, usuarioID uint, ahora time.Time) (SolicitudPago, error)
 	VencerPago(clave string, ahora time.Time) error
+}
+
+// ResumenPagoPorMetodo es el total de solicitudes y cobros agrupados por medio.
+type ResumenPagoPorMetodo struct {
+	Metodo       string
+	Cantidad     int32
+	MontoCobrado int32
+}
+
+// RepositorioReportePagos expone la agregación usada por el reporte GraphQL.
+type RepositorioReportePagos interface {
+	PagosPorMetodo() ([]ResumenPagoPorMetodo, error)
 }
 
 // RepositorioTableros es lo que el servicio necesita para leer y guardar tableros.

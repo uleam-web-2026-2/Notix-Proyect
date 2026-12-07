@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -24,7 +25,7 @@ func RutasDePago(mux *http.ServeMux, auth middleware.Authenticator, svc *tablero
 		verPagoTablero(w, r, svc)
 	})))
 	mux.Handle("POST /tableros/{id}/pago/confirmar", middleware.RequireAuth(auth, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		confirmarPagoEfectivo(w, r, svc)
+		confirmarPagoLocal(w, r, svc)
 	})))
 	mux.Handle("DELETE /tableros/{id}/pago", middleware.RequireAuth(auth, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cancelarPago(w, r, svc)
@@ -88,7 +89,7 @@ func pagarTablero(w http.ResponseWriter, r *http.Request, svc *tableros.Servicio
 	escribirJSON(w, http.StatusAccepted, nuevoPago(sol))
 }
 
-func confirmarPagoEfectivo(w http.ResponseWriter, r *http.Request, svc *tableros.Servicio) {
+func confirmarPagoLocal(w http.ResponseWriter, r *http.Request, svc *tableros.Servicio) {
 	principal, ok := middleware.PrincipalFrom(r.Context())
 	if !ok {
 		writeUnauthorized(w)
@@ -102,7 +103,14 @@ func confirmarPagoEfectivo(w http.ResponseWriter, r *http.Request, svc *tableros
 	if !ok {
 		return
 	}
-	sol, err := svc.ConfirmarEfectivo(id, principal.UserID)
+	var pedido struct {
+		Comprobante string `json:"comprobante"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&pedido); err != nil && err != io.EOF {
+		escribirErrorPago(w, http.StatusBadRequest, "el cuerpo JSON no es válido")
+		return
+	}
+	sol, err := svc.ConfirmarPago(id, principal.UserID, pedido.Comprobante)
 	if err != nil {
 		responderErrorDePago(w, err)
 		return

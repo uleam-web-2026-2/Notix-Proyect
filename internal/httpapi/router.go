@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/httprate"
 
 	"notix/config"
+	"notix/internal/almacen"
 	"notix/internal/handlers"
 	"notix/internal/middleware"
 	"notix/internal/repository"
@@ -65,6 +66,7 @@ func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRep
 	if svcPagos != nil {
 		transporte.RutasDePago(mux, authService, svcPagos)
 	}
+	transporte.RegistrarReportesGraphQL(mux, authService, &almacen.Pagos{DB: db})
 
 	// Hito 3 · IA: ruta POST /tareas/interpretar.
 	if svcAsistente != nil {
