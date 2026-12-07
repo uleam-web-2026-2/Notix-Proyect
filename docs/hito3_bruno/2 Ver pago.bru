@@ -1,0 +1,37 @@
+meta {
+  name: 2 Ver pago
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/tableros/{{boardId}}/pago
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{ownerToken}}
+}
+
+docs {
+  # Ver el pago (paso 4, segunda parte)
+  
+  Con pagos apagado: estado "pendiente".
+  Al volver pagos: "aprobado" (se procesa solo, una sola vez).
+  Uselo con la ventana de la copia local y el cliente mostrando
+  "Pendiente" en texto, sin recargar.
+}
+
+tests {
+  test("El estado del pago se consulta", function() {
+    expect(res.status).to.equal(200);
+    expect(["pendiente", "aprobado", "rechazado"]).to.include(res.body.estado);
+    // Con pagos encendido, ~1 s despues del 202 llega a aprobado:
+    if (res.body.estado === "aprobado") {
+      expect(res.body.monto_cobrado).to.equal(90);
+      expect(res.body.cupon).to.equal("BIENVENIDA10");
+    }
+  });
+}
+
+

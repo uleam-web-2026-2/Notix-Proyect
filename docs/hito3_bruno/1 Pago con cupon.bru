@@ -1,0 +1,50 @@
+meta {
+  name: 1 Pago con cupon
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/tableros/{{boardId}}/pago
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{ownerToken}}
+}
+
+body:json {
+  {
+    "tarjeta": "4242424242424242",
+    "cupon": "BIENVENIDA10"
+  }
+}
+
+docs {
+  # Pago con cupón (paso 4 de la demostración)
+  
+  Tarjeta que se aprueba: 4242 4242 4242 4242.
+  Cupón BIENVENIDA10: 100 -> 90 centavos.
+  
+  Con pagos encendido: 202 y estado "aprobado".
+  Con pagos apagado: 202 y estado "pendiente" (la API sigue respondiendo).
+  El estado final se ve con la petición 2.
+}
+
+tests {
+  test("El pago se acepta (202) con el cupón aplicado", function() {
+    expect(res.status).to.equal(202);
+    expect(res.body.monto).to.equal(100);
+    expect(["pendiente", "aprobado"]).to.include(res.body.estado);
+    // Apenas aceptado puede seguir pendiente (pagos tarda ~1 s).
+    // El descuento 100 -> 90 se confirma en la peticion 2.
+    if (res.body.estado === "aprobado") {
+      expect(res.body.monto_cobrado).to.equal(90);
+    } else {
+      expect(res.body.monto_cobrado).to.equal(0);
+    }
+  });
+}
+
+

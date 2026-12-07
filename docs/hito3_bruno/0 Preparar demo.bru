@@ -1,0 +1,81 @@
+meta {
+  name: 0 Preparar demo
+  type: http
+  seq: 0
+}
+
+post {
+  url: {{baseUrl}}/tareas
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{ownerToken}}
+}
+
+script:pre-request {
+  const baseUrl = bru.getEnvVar("baseUrl");
+  const login = async (correo, clave) => {
+    const response = await bru.sendRequest({
+      method: "POST",
+      url: `${baseUrl}/login`,
+      headers: { "Content-Type": "application/json" },
+      data: { correo, clave }
+    });
+    if (response.status !== 200 || !response.data?.token) {
+      throw new Error(`No se pudo iniciar sesión para ${correo}`);
+    }
+    return response.data.token;
+  };
+  const token = await login("propietaria@notix.test", "Prop-demo-2026");
+  bru.setEnvVar("ownerToken", token);
+
+  // Tablero de la demostración.
+  const tablero = await bru.sendRequest({
+    method: "POST",
+    url: `${baseUrl}/tableros`,
+    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+    data: { titulo: "Demo Hito 3", descripcion: "Tablero para la demostración de la copia local." }
+  });
+  if (tablero.status !== 201 || !tablero.data?.id) {
+    throw new Error("No se pudo crear el tablero de la demostración.");
+  }
+  bru.setEnvVar("boardId", String(tablero.data.id));
+
+  // Columna para la tarea.
+  const columna = await bru.sendRequest({
+    method: "POST",
+    url: `${baseUrl}/tableros/${tablero.data.id}/columnas`,
+    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+    data: { nombre: "Por hacer" }
+  });
+  if (columna.status !== 201 || !columna.data?.id) {
+    throw new Error("No se pudo crear la columna de la demostración.");
+  }
+  bru.setEnvVar("columnaId", String(columna.data.id));
+}
+
+body:json {
+  {
+    "titulo": "Entregar informe del hito",
+    "contenido": "Tarea creada por la preparación de la demostración.",
+    "columna_id": {{columnaId}},
+    "prioridad": "media"
+  }
+}
+
+script:post-response {
+  if (res.status !== 201 || !res.body?.id) {
+    throw new Error("La preparación no creó la tarea de demostración.");
+  }
+  bru.setEnvVar("tareaId", String(res.body.id));
+}
+
+tests {
+  test("La preparación inicia sesión, crea tablero, columna y tarea", function() {
+    expect(res.status).to.equal(201);
+    expect(res.body.columna_id).to.equal(Number(bru.getEnvVar("columnaId")));
+  });
+}
+

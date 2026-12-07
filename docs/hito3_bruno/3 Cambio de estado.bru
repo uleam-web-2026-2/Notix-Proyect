@@ -1,0 +1,41 @@
+meta {
+  name: 3 Cambio de estado
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{baseUrl}}/tareas/{{tareaId}}/estado
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{ownerToken}}
+}
+
+body:json {
+  {
+    "estado": "en_proceso"
+  }
+}
+
+docs {
+  # Cambio de estado (paso 5: el aviso del WebSocket)
+  
+  Antes de enviarla, deje conectado el visor de avisos:
+  - ws_demo.html abierto desde http://localhost:5173 con la URL
+    cambiada a ws://localhost:8080/ws y el token de la propietaria, o
+  - el cliente (VITE_API_URL=http://localhost:8080) con la sesion abierta.
+  
+  Al enviar, el aviso {tipo, id} llega al visor sin recargar.
+  Solo el propietario del tablero puede cambiar el estado.
+}
+
+tests {
+  test("El propietario cambia el estado y la tarea lo refleja", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.estado).to.equal("en_proceso");
+  });
+}
+

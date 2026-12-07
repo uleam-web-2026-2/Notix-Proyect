@@ -1,0 +1,50 @@
+meta {
+  name: 4 IA interpretar
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/tareas/interpretar
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{ownerToken}}
+}
+
+body:json {
+  {
+    "texto": "el viernes entregar el informe, prioridad alta"
+  }
+}
+
+docs {
+  # IA: la funcion del negocio que llama al modelo (paso 6 de la demostracion)
+  
+  Es la ruta de asistente.Interpretar (internal/asistente):
+  la frase entra, la tarea sugerida sale, no se guarda nada.
+  
+  - Copia publicada (Render, clave buena): 200 con la sugerencia.
+  - Copia local (clave invalida en el compose): 503 con
+    {"error":{"code":"no_disponible",...}}.
+  
+  Deje a la vista lo que responde y CUANTO TARDO: la columna de
+  tiempo de esta peticion en Bruno (o la pestana de red del
+  navegador si la llama desde el cliente). En el registro de la API
+  aparece la linea "ia" con "ms".
+}
+
+tests {
+  test("La funcion de IA responde: 200 con sugerencia o 503 controlado", function() {
+    expect([200, 503]).to.include(res.status);
+    if (res.status === 200) {
+      expect(res.body.titulo).to.be.a("string");
+      expect(res.body.prioridad).to.be.oneOf(["baja", "media", "alta"]);
+    } else {
+      expect(res.body.error.code).to.equal("no_disponible");
+    }
+  });
+}
+
