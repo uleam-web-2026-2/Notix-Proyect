@@ -40,7 +40,9 @@ jobs:
           psql -h localhost -U postgres -d notix -c "CREATE ROLE notix_api"
         env:
           PGPASSWORD: postgres
-      - run: go test ./... -v
+      - name: preparar base de integración
+        run: go run . migrate
+      - run: go test -p 1 ./... -v
       # Criterio 3.4: govulncheck sin vulnerabilidades alcanzables.
       - name: govulncheck
         run: |
