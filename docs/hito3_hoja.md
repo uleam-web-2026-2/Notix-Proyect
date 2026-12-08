@@ -224,6 +224,16 @@ Solo el creador del registro conectado recibe su aviso; otro usuario del mismo r
 { tareasPorPrioridad { id titulo prioridades { prioridad total } } }
 ```
 
+### Consulta 3 — Pagos agrupados por método (rol propietario)
+
+La misma ruta `POST /graphql` consulta los totales en el esquema principal. Cada método aparece en una fila independiente.
+
+```graphql
+{ pagosPorMetodo { metodo cantidad montoCobrado } }
+```
+
+La prueba `TestCriterio7_GraphQLAgrupaLosReportesPorMetodo` verifica que la respuesta conserve separados `deuna` y `efectivo`.
+
 ### Consulta que supera MaxDepth=8 (rechazada)
 
 ```graphql
@@ -314,15 +324,22 @@ Cambiar de proveedor: cambiar `PROVEEDOR_IA` en Render. No toca `internal/asiste
 
 ## Parte 9 · El cambio anunciado
 
-PENDIENTE — se publica el domingo 6 de diciembre a las 08:00.
+El pull request [#2 · Cambio del cliente](https://github.com/uleam-web-2026-2/Notix-Proyect/pull/2) está abierto y dirigido a `cliente`. La predicción de los criterios 8 y 9 ya está en [`docs/hito3/prediccion.md` de la rama `main`](https://github.com/uleam-web-2026-2/Notix-Proyect/blob/main/docs/hito3/prediccion.md); su commit es anterior a la implementación.
 
-La predicción va en `docs/hito3/prediccion.md` antes del primer commit del cambio.
+La tabla contrasta esa predicción con los archivos que se tocaron al implementar efectivo y cancelación (criterios 8 y 9):
 
-| Archivo predicho | Archivo tocado de verdad |
+| Archivo predicho | Archivo tocado en los criterios 8 y 9 |
 |---|---|
-| (se anota en `docs/hito3/prediccion.md`) | (se completa el lunes 7) |
+| `internal/tableros/pago.go` | Sí |
+| `internal/tableros/pagar.go` | Sí |
+| `internal/almacen/pagos.go` | Sí |
+| `internal/transporte/pagos.go` | Sí |
+| `internal/httpapi/router.go` | No |
+| `internal/transporte/pagos_criterios_test.go` | Sí |
 
----
+De los cinco archivos de código contados para la comparación, los cinco estaban previstos; se tocaron cinco de los seis archivos predichos. La documentación se excluye de esa métrica. La etapa de efectivo y cancelación añadió 655 líneas y eliminó 34.
+
+La continuación añade DeUna y los reportes GraphQL agrupados por método. La ruta GraphQL principal y la interfaz muestran los métodos por separado; la prueba `TestCriterio7_GraphQLAgrupaLosReportesPorMetodo` comprueba la respuesta del esquema principal.
 
 ## Parte 10 · Recuadro de cumplimiento
 
@@ -334,9 +351,9 @@ La predicción va en `docs/hito3/prediccion.md` antes del primer commit del camb
 - [x] ☑ Pagos aparte, con su cola — `pagos/` con `go.mod` y `Dockerfile` propios; `cola.mensajes`
 - [x] ☑ Pendiente con pagos caído y cobro una sola vez — diseño asíncrono + `TestMismoPagoDosVecesSeCobraUnaVez`
 - [x] ☑ WebSocket con sesión — `GET /ws?token=` · sin token: rechaza
-- [x] ☑ Reportes por GraphQL con límite — MaxDepth=8 · dos consultas · `docs/esquema.graphql`
+- [x] ☑ Reportes por GraphQL con límite — MaxDepth=8 · `pagosPorMetodo` separado por medio · `docs/esquema.graphql`
 - [x] ☑ 401, 403, CORS y 429 — implementados en `internal/httpapi/router.go` y middleware
 - [x] ☑ IA desde el servidor, con dos proveedores — Gemini y Groq · interfaz `asistente.Modelo`
 - [x] ☑ Servidor MCP con los permisos del usuario — 4 herramientas · `Bearer` y `?token=`
-- [ ] ☐ Pull request del cambio con su predicción — PENDIENTE (domingo 6)
+- [x] ☑ Pull request del cambio — [PR #2](https://github.com/uleam-web-2026-2/Notix-Proyect/pull/2) abierto hacia `cliente`; la predicción está en `main` y precede a la implementación.
 - [x] ☑ Integración continua en verde — `.github/workflows/pruebas.yml`

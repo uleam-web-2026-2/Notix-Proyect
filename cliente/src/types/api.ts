@@ -165,19 +165,24 @@ export interface ComentarioCreate {
 
 // ── Pagos ──────────────────────────────────────────────────────────────────
 
-export type EstadoPago = 'pendiente' | 'aprobado' | 'rechazado'
+export type EstadoPago = 'pendiente' | 'aprobado' | 'rechazado' | 'vencido' | 'anulado'
+export type MetodoPago = 'tarjeta' | 'deuna' | 'efectivo'
 
 export interface Pago {
   tablero_id: number
+  metodo: MetodoPago
+  referencia?: string
   estado: EstadoPago
   monto: number
   cupon: string
   monto_cobrado: number
   motivo: string
+  expira_en?: string
 }
 
 export interface PagoNuevo {
-  tarjeta: string
+  metodo: MetodoPago
+  tarjeta?: string
   cupon?: string
 }
 

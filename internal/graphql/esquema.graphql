@@ -13,6 +13,15 @@ type Query {
   # Distribución de tareas por prioridad en todos los tableros del usuario.
   # Sin argumentos obligatorios: devuelve los tableros del usuario autenticado.
   tareasPorPrioridad: [TableroConPrioridades!]!
+
+  # Solicitudes y monto cobrado agrupados por medio de pago.
+  pagosPorMetodo: [PagoPorMetodo!]!
+}
+
+type PagoPorMetodo {
+  metodo: String!
+  cantidad: Int!
+  montoCobrado: Int!
 }
 
 # Un tablero con sus columnas y las tareas de cada una.

@@ -18,6 +18,10 @@ const CONSULTA_TAREAS_POR_PRIORIDAD = `
   }
 `
 
+const CONSULTA_PAGOS_POR_METODO = `
+  { pagosPorMetodo { metodo cantidad montoCobrado } }
+`
+
 interface GQLResponse<T> {
   data?: T
   errors?: Array<{ message: string }>
@@ -48,8 +52,17 @@ export interface TableroConPrioridades {
   prioridades: Array<{ prioridad: string; total: number }>
 }
 
+export interface PagoPorMetodo {
+	metodo: string
+	cantidad: number
+	montoCobrado: number
+}
+
 export const getTareasPorColumna = () =>
   gql<{ tareasPorColumna: TableroConColumnas[] }>(CONSULTA_TAREAS_POR_COLUMNA)
 
 export const getTareasPorPrioridad = () =>
   gql<{ tareasPorPrioridad: TableroConPrioridades[] }>(CONSULTA_TAREAS_POR_PRIORIDAD)
+
+export const getPagosPorMetodo = () =>
+	gql<{ pagosPorMetodo: PagoPorMetodo[] }>(CONSULTA_PAGOS_POR_METODO)

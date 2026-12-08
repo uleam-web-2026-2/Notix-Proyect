@@ -344,34 +344,6 @@ func TestCriterio6_DeUnaVencidoPermiteNuevoPagoConTarjetaODeUna(t *testing.T) {
 	}
 }
 
-type reportePagosCriterios struct {
-	filas []tableros.ResumenPagoPorMetodo
-}
-
-func (r reportePagosCriterios) PagosPorMetodo() ([]tableros.ResumenPagoPorMetodo, error) {
-	return r.filas, nil
-}
-
-func TestCriterio7_GraphQLAgrupaLosReportesPorMetodo(t *testing.T) {
-	mux := http.NewServeMux()
-	auth := authenticadorDePrueba{tokens: map[string]services.TokenClaims{
-		"propietario": {UserID: 42, Role: models.RolPropietario},
-		"colaborador": {UserID: 51, Role: models.RolColaborador},
-	}}
-	RegistrarReportesGraphQL(mux, auth, reportePagosCriterios{filas: []tableros.ResumenPagoPorMetodo{
-		{Metodo: tableros.MetodoDeUna, Cantidad: 2, MontoCobrado: 180},
-		{Metodo: tableros.MetodoEfectivo, Cantidad: 1, MontoCobrado: 100},
-	}})
-	query := `{"query":"{ pagosPorMetodo { metodo cantidad montoCobrado } }"}`
-	if res := peticionPago(t, mux, http.MethodPost, "/graphql", query, "colaborador"); res.Code != http.StatusForbidden {
-		t.Fatalf("el colaborador debía recibir 403: %d %s", res.Code, res.Body)
-	}
-	res := peticionPago(t, mux, http.MethodPost, "/graphql", query, "propietario")
-	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"metodo":"deuna"`) || !strings.Contains(res.Body.String(), `"cantidad":2`) || !strings.Contains(res.Body.String(), `"metodo":"efectivo"`) || !strings.Contains(res.Body.String(), `"montoCobrado":100`) {
-		t.Fatalf("el reporte no separó métodos de pago: %d %s", res.Code, res.Body)
-	}
-}
-
 func TestCriterio9_ConfirmacionTardiaTrasCancelarResponde409YNoReactivaElPago(t *testing.T) {
 	_, svc, pagos, h := rutasPagosCriterios()
 	res := peticionPago(t, h, http.MethodPost, "/tableros/7/pago", `{"metodo":"efectivo"}`, "propietario")

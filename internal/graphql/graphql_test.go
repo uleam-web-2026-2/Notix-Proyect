@@ -54,10 +54,10 @@ func TestEsquemaParseaCorrectamente(t *testing.T) {
 	_ = newSchemaForTest(resolver)
 }
 
-// TestEsquemaGraphQLTiene2Consultas comprueba que el esquema tiene exactamente
-// los dos reportes esperados.
-func TestEsquemaGraphQLTiene2Consultas(t *testing.T) {
-	for _, nombre := range []string{"tareasPorColumna", "tareasPorPrioridad"} {
+// TestEsquemaGraphQLTiene3Consultas comprueba que el esquema incluye los tres
+// reportes disponibles.
+func TestEsquemaGraphQLTiene3Consultas(t *testing.T) {
+	for _, nombre := range []string{"tareasPorColumna", "tareasPorPrioridad", "pagosPorMetodo"} {
 		if !strings.Contains(SchemaString, nombre) {
 			t.Errorf("el esquema no contiene la consulta %q", nombre)
 		}

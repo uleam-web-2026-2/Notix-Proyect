@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/httprate"
 
 	"notix/config"
+	"notix/internal/almacen"
 	"notix/internal/graphql"
 	"notix/internal/handlers"
 	"notix/internal/herramientas"
@@ -48,6 +49,7 @@ func NewRouter(db *gorm.DB, cfg config.Config, tareaRepository services.TareaRep
 
 	// Hito 3 · Fase 5: reportes por GraphQL. Solo propietario.
 	reporteService := services.NewReporteService(repository.NewReporteRepository(db), repository.NewTableroRepository(db))
+	reporteService.PagosCon(&almacen.Pagos{DB: db})
 	gqlHandler := graphql.NuevoHandler(graphql.NewResolver(reporteService))
 	avisos := transporte.NuevosAvisos(authService, cfg.CORSOrigen)
 	// Hito 3 · MCP demo: si WS_ORIGEN_DEMO está definida, acepta ese origen

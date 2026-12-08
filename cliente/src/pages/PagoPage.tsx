@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { getTablero } from '@/api/tableros'
-import { pagar, getPago } from '@/api/pagos'
+import { pagar, getPago, confirmarPago } from '@/api/pagos'
 import { ApiError } from '@/api/client'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import { obtenerRef } from '@/store/llegada'
@@ -16,11 +16,13 @@ export default function PagoPage() {
   const { id } = useParams<{ id: string }>()
   const tableroId = Number(id)
   const qc = useQueryClient()
+  const [metodo, setMetodo] = useState<'tarjeta' | 'deuna' | 'efectivo'>('tarjeta')
   const [tarjeta, setTarjeta] = useState('')
   const [cvc, setCvc] = useState('')
   const [vencimiento, setVencimiento] = useState('')          // "MM/AA"
   const [errorVencimiento, setErrorVencimiento] = useState('')
   const [cupon, setCupon] = useState(obtenerRef() ? 'BIENVENIDA10' : '')
+  const [comprobante, setComprobante] = useState('')
   const [mensaje, setMensaje] = useState('')
   const [aviso, setAviso] = useState<'pago_aprobado' | 'pago_rechazado' | ''>('')
 
@@ -92,7 +94,7 @@ export default function PagoPage() {
   })
 
   const hacerPago = useMutation({
-    mutationFn: () => pagar(tableroId, { tarjeta, cupon: cupon.trim() || undefined }),
+    mutationFn: () => pagar(tableroId, { metodo, tarjeta: metodo === 'tarjeta' ? tarjeta : undefined, cupon: cupon.trim() || undefined }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['pago', tableroId] })
       setMensaje('')
@@ -100,10 +102,22 @@ export default function PagoPage() {
     onError: (err) => {
       if (err instanceof ApiError) {
         if (err.status === 409) setMensaje('Ya hay un pago pendiente o aprobado para este tablero.')
-        else if (err.status === 422) setMensaje('Tarjeta inválida. Usa 16 dígitos.')
+        else if (err.status === 422 && metodo === 'tarjeta') setMensaje('Tarjeta inválida. Usa 16 dígitos.')
         else setMensaje(err.message)
       } else setMensaje('No se pudo conectar con el servidor.')
     },
+  })
+
+  const confirmar = useMutation({
+    mutationFn: () => confirmarPago(tableroId, comprobante.trim()),
+    onSuccess: () => {
+      setComprobante('')
+      setMensaje('Pago confirmado.')
+      setAviso('pago_aprobado')
+      qc.invalidateQueries({ queryKey: ['pago', tableroId] })
+      qc.invalidateQueries({ queryKey: ['tablero', tableroId] })
+    },
+    onError: (err) => setMensaje(err instanceof ApiError ? err.message : 'No se pudo confirmar el pago.'),
   })
 
   function formatTarjeta(v: string) {
@@ -187,6 +201,27 @@ export default function PagoPage() {
                   {/* Estado siempre en texto, nunca solo con color */}
                   Estado: <span>{pagoActual.estado === 'pendiente' ? '⏳ Pago pendiente' : pagoActual.estado === 'aprobado' ? '✅ Aprobado' : '❌ Rechazado'}</span>
                 </p>
+                {pagoActual.referencia && <p style={{ fontSize: '0.85rem' }}>Referencia: <code>{pagoActual.referencia}</code></p>}
+                {pagoActual.expira_en && <p style={{ fontSize: '0.85rem' }}>Vence: {new Date(pagoActual.expira_en).toLocaleString()}</p>}
+                {pagoActual.estado === 'pendiente' && (pagoActual.metodo === 'efectivo' || pagoActual.metodo === 'deuna') && (
+                  <div style={{ borderTop: '1px solid #e2e8f0', marginTop: '0.75rem', paddingTop: '0.75rem' }}>
+                    <p style={{ fontSize: '0.85rem' }}>
+                      {pagoActual.metodo === 'efectivo'
+                        ? 'Pago en efectivo: confirma cuando hayas recibido el pago. No requiere comprobante.'
+                        : 'DeUna simulado: registra el número del comprobante para confirmar.'}
+                    </p>
+                    {pagoActual.metodo === 'deuna' && (
+                      <input value={comprobante} onChange={e => setComprobante(e.target.value)} maxLength={120}
+                        placeholder="Número de comprobante"
+                        aria-label="Número de comprobante DeUna"
+                        style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem', marginBottom: '0.5rem' }} />
+                    )}
+                    <button onClick={() => confirmar.mutate()} disabled={confirmar.isPending || (pagoActual.metodo === 'deuna' && !comprobante.trim())}
+                      style={{ background: '#15803d', color: 'white', border: 0, borderRadius: '6px', padding: '0.55rem 0.8rem', cursor: 'pointer' }}>
+                      {confirmar.isPending ? 'Confirmando…' : 'Confirmar pago'}
+                    </button>
+                  </div>
+                )}
                 {pagoActual.estado === 'pendiente' && !pollingAgotado && (
                   <p style={{ fontSize: '0.8rem', color: '#64748b' }}>Verificando resultado cada 3 segundos…</p>
                 )}
@@ -213,19 +248,29 @@ export default function PagoPage() {
                 <h2 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.25rem' }}>Pago de prueba</h2>
                 {/* Aviso de simulación */}
                 <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: '6px', padding: '0.5rem 0.75rem', marginBottom: '0.75rem', fontSize: '0.78rem', color: '#92400e' }}>
-                  ⚠️ Este es un pago simulado. No uses datos reales de tarjeta.
+                  ⚠️ Pagos de demostración; no se procesa dinero real.
                 </div>
-                <p style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '0.75rem' }}>
+                <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }} htmlFor="metodo-pago">Método de pago</label>
+                <select id="metodo-pago" value={metodo} onChange={e => setMetodo(e.target.value as 'tarjeta' | 'deuna' | 'efectivo')}
+                  style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.6rem', marginBottom: '0.75rem' }}>
+                  <option value="tarjeta">Tarjeta (simulada)</option>
+                  <option value="deuna">DeUna (simulado)</option>
+                  <option value="efectivo">Efectivo</option>
+                </select>
+                {metodo === 'deuna' && <p style={{ fontSize: '0.85rem', color: '#475569' }}>Se generará una referencia simulada. Luego podrás ingresar el comprobante para confirmar.</p>}
+                {metodo === 'efectivo' && <p style={{ fontSize: '0.85rem', color: '#475569' }}>La solicitud quedará pendiente por dos horas y podrás confirmarla sin comprobante.</p>}
+                {metodo === 'tarjeta' && <p style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '0.75rem' }}>
                   Tarjetas de simulación:<br />
                   <code style={{ background: '#f1f5f9', padding: '0.1rem 0.3rem', borderRadius: '4px' }}>{TARJETA_APROBADA}</code> → aprobado ·{' '}
                   <code style={{ background: '#f1f5f9', padding: '0.1rem 0.3rem', borderRadius: '4px' }}>{TARJETA_RECHAZADA}</code> → rechazado<br />
                   CVC: cualquier número de 3 dígitos. Vencimiento: cualquier fecha futura.
-                </p>
+                </p>}
                 {mensaje && (
                   <p role="alert" style={{ color: '#b91c1c', fontSize: '0.875rem', marginBottom: '0.75rem' }}>{mensaje}</p>
                 )}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                  {/* Número de tarjeta */}
+                  {/* Datos de tarjeta, solo para ese método */}
+                  {metodo === 'tarjeta' && <>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Número de tarjeta</label>
                     <input value={tarjeta} onChange={e => setTarjeta(formatTarjeta(e.target.value))}
@@ -254,6 +299,7 @@ export default function PagoPage() {
                         style={{ width: '100%', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.5rem 0.75rem', fontFamily: 'monospace', letterSpacing: '0.15em' }} />
                     </div>
                   </div>
+                  </>}
                   {/* Cupón */}
                   <div>
                     <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.25rem' }}>Cupón (opcional)</label>
@@ -292,9 +338,9 @@ export default function PagoPage() {
                       }
                       hacerPago.mutate()
                     }}
-                    disabled={hacerPago.isPending || !tarjeta || !cvc || !vencimiento || !!errorVencimiento}
-                    style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', padding: '0.75rem', fontWeight: 600, opacity: (hacerPago.isPending || !tarjeta || !cvc || !vencimiento || !!errorVencimiento) ? 0.6 : 1, cursor: (hacerPago.isPending || !tarjeta || !cvc || !vencimiento || !!errorVencimiento) ? 'not-allowed' : 'pointer' }}>
-                    {hacerPago.isPending ? 'Procesando…' : `Pagar ${montoEstimado} centavos${cuponValido ? ' (con descuento)' : ''}`}
+                    disabled={hacerPago.isPending || pagoActual?.estado === 'pendiente' || (metodo === 'tarjeta' && (!tarjeta || !cvc || !vencimiento || !!errorVencimiento))}
+                    style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', padding: '0.75rem', fontWeight: 600, opacity: (hacerPago.isPending || pagoActual?.estado === 'pendiente' || (metodo === 'tarjeta' && (!tarjeta || !cvc || !vencimiento || !!errorVencimiento))) ? 0.6 : 1, cursor: 'pointer' }}>
+                    {hacerPago.isPending ? 'Procesando…' : `Solicitar pago: ${metodo} · ${montoEstimado} centavos${cuponValido ? ' (con descuento)' : ''}`}
                   </button>
                 </div>
               </div>

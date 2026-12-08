@@ -112,12 +112,8 @@ type RepositorioPagosLocales interface {
 	VencerPago(clave string, ahora time.Time) error
 }
 
-// ResumenPagoPorMetodo es el total de solicitudes y cobros agrupados por medio.
-type ResumenPagoPorMetodo struct {
-	Metodo       string
-	Cantidad     int32
-	MontoCobrado int32
-}
+// ResumenPagoPorMetodo conserva el nombre del dominio para el resumen GraphQL.
+type ResumenPagoPorMetodo = services.PagoPorMetodo
 
 // RepositorioReportePagos expone la agregación usada por el reporte GraphQL.
 type RepositorioReportePagos interface {
