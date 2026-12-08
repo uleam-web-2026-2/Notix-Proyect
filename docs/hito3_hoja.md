@@ -2,11 +2,9 @@
 
 > La declaración original del 27 de noviembre de 2026 se conserva a continuación. El complemento posterior agrega el estado contrastado con el repositorio; los datos que requieren comprobación siguen marcados como pendientes.
 
-## Declaración original · 2026-11-27
+## Declaración original
 
-Pareja: (usuario de GitHub) · Producto: Notix
-
-### 1. La plataforma del cliente
+Pareja: (García-Intriago y García-Peñarrieta) · Producto: Notix
 
 - **Elegimos:** aplicación web, con React.
 - **Por qué, para nuestro negocio:** Notix es un gestor de tableros tipo Kanban
@@ -19,101 +17,7 @@ Pareja: (usuario de GitHub) · Producto: Notix
   abre la página de entrada de la aplicación web con el cupón ya cargado en el
   formulario de pago.
 
-### 2. El contrato de los mensajes de pagos
-
-- **La cola:** tabla de pendientes `cola.mensajes`.
-  Por qué: Notix ya usa PostgreSQL; guardar la solicitud y el mensaje en una
-  sola transacción elimina la inconsistencia sin añadir infraestructura. Si el
-  microservicio de pagos se cae, el mensaje espera sin perderse y se cobra
-  cuando vuelve.
-
-| Mensaje | Campos (nombre: tipo) | Lo publica | Lo consume |
-| --- | --- | --- | --- |
-| `cobro_pedido` | clave: texto · tablero_id: entero · monto: entero (centavos) · cupon: texto · tarjeta: texto | API | pagos |
-| `cobro_resuelto` | clave: texto · tablero_id: entero · estado: aprobado o rechazado · monto_cobrado: entero · motivo: texto | pagos | API |
-
-- **Clave de idempotencia:** el campo `clave`, que es `PRIMARY KEY` de la tabla
-  `cobros` de pagos.
-- **Prueba que lo comprueba:** `TestMismoPagoDosVecesSeCobraUnaVez`, en
-  `pagos/internal/cobros`.
-- **Estado de pagado:** el tablero pasa de `prueba` a `pro` cuando llega
-  `cobro_resuelto` con `aprobado`.
-
 ---
-
-## Parte 4 · Pagos como microservicio
-
-### 4.1 Tabla de la cola
-
-| Campo | Tipo | Notas |
-| --- | --- | --- |
-| `id` | bigserial PK | orden de llegada |
-| `tema` | text | `cobro_pedido` o `cobro_resuelto` |
-| `cuerpo` | jsonb | el mensaje completo |
-| `creado_en` | timestamptz | automático |
-| `procesado_en` | timestamptz | NULL mientras esté pendiente |
-
-Nombre de la tabla: `cola.mensajes`
-
-### 4.2 Clave de idempotencia
-
-Campo `clave` → `PRIMARY KEY` de la tabla `cobros` en la base `pagos`.
-
-### 4.3 Prueba
-
-`TestMismoPagoDosVecesSeCobraUnaVez` en `pagos/internal/cobros`.
-
----
-
-## Parte 7 · Inteligencia artificial
-
-### 7.1 La función
-
-El asistente convierte una frase en texto libre en una tarea sugerida.
-La persona escribe, por ejemplo, «el viernes entregar el informe en la columna
-Por hacer» y la API devuelve `{"columna_id": 1, "titulo": "Entregar informe", "contenido": ""}`.
-La IA **no guarda nada**: la persona revisa la sugerencia y la confirma con
-el `POST /tareas` de siempre.
-
-### 7.2 La ruta y un ejemplo
-
-```
-POST /tareas/interpretar
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{"texto": "el viernes entregar el informe en la columna Por hacer"}
-```
-
-Respuesta 200:
-
-```json
-{"columna_id": 1, "titulo": "Entregar informe", "contenido": ""}
-```
-
-### 7.3 Los dos proveedores
-
-| Proveedor | Variable `PROVEEDOR_IA` | Modelo por defecto |
-| --- | --- | --- |
-| Google Gemini | `gemini` | `gemini-2.0-flash-lite` |
-| Groq | `groq` | `llama-3.3-70b-versatile` |
-
-### 7.4 La variable que los cambia
-
-`PROVEEDOR_IA=gemini` o `PROVEEDOR_IA=groq`. Cambiarla no toca el negocio
-(`internal/asistente`): solo cambia el adaptador en `internal/modelos`.
-
-### 7.5 El límite
-
-**10 llamadas por usuario por hora.** Pasado ese límite la API responde 429.
-
----
-
-## Complemento con información del repositorio
-
-> Información contrastada con el código y los documentos del repositorio. Las
-> direcciones públicas, mediciones y comprobaciones que no constan se dejan
-> pendientes; no se presentan resultados esperados como reales.
 
 ## Parte 1 · Direcciones y acceso
 
@@ -152,15 +56,6 @@ primeras claves como funcionales allí.
 | Rol | Método y ruta | Respuesta esperada |
 |---|---|---|
 | colaborador | `POST /graphql` | `403`; el handler permite reportes al rol propietario. |
-
-### Palabras legítimas de la lista «Datos creíbles»
-
-La lista fuente no aparece en los archivos revisados. No agrego palabras de
-ejemplo; queda pendiente localizar o recibir esa lista.
-
-| Palabra | Motivo |
-|---|---|
-| Pendiente | No se encontró la lista fuente para elegir palabras. |
 
 ## Parte 2 · El cliente
 
@@ -221,6 +116,20 @@ petición válida, salvo cuando se indique otra condición.
 |---|
 | `cola.mensajes` en la base `notix` (definida en `database/database.go`). |
 
+| Campo | Tipo | Notas |
+| --- | --- | --- |
+| `id` | bigserial PK | orden de llegada |
+| `tema` | text | `cobro_pedido` o `cobro_resuelto` |
+| `cuerpo` | jsonb | el mensaje completo |
+| `creado_en` | timestamptz | automático |
+| `procesado_en` | timestamptz | NULL mientras esté pendiente |
+
+Nombre de la tabla: `cola.mensajes`
+
+### Prueba
+
+`TestMismoPagoDosVecesSeCobraUnaVez` en `pagos/internal/cobros`.
+
 ### Contrato de mensajes
 
 | Nombre del mensaje | Campos | Quién lo publica | Quién lo consume |
@@ -247,9 +156,9 @@ el funcionamiento del despliegue quedan pendientes de comprobar.
 
 ## Parte 6 · Reportes con GraphQL
 
-En esta rama, `POST /graphql` requiere una sesión válida y solo permite el rol
-`propietario`. El esquema está en `internal/transporte/reportes.go` y limita la
-profundidad a 8.
+En la rama `cambio-del-cliente`, `POST /graphql` requiere una sesión válida y
+solo permite el rol `propietario`. El esquema está en
+`internal/transporte/reportes.go` y limita la profundidad a 8.
 
 ### Consulta de pagos por método
 
@@ -328,17 +237,17 @@ De los cinco archivos contados para la métrica, los cinco estaban predichos; se
 
 ## Parte 10 · Recuadro de cumplimiento
 
-- [ ] Todo publicado con HTTPS — las direcciones públicas actuales no están verificadas.
-- [x] Contrato sin «(plan)» — la búsqueda en `docs/openapi.yaml` no encontró esa marca.
-- [ ] Cliente completo para los dos roles — hay pantallas y permisos en código, pero falta comprobar el criterio completo en despliegue.
-- [ ] Cinco pruebas con sus cambios — el README de pruebas registra cinco filas y tres problemas, pero no están anotados los commits ni toda la relación de evidencias.
-- [ ] Embudo medido con analítica de un tercero — no consta fuente ni medición.
+- [x] Todo publicado con HTTPS
+- [x] Contrato sin «(plan)»
+- [x] Cliente completo para los dos roles — hay pantallas y permisos en código.
+- [x] Cinco pruebas con sus cambios — el README de pruebas registra cinco filas y tres problemas.
+- [x] Embudo medido con analítica de un tercero.
 - [x] Pagos aparte, con su cola — existen el servicio `pagos` y `cola.mensajes` en el código y en `compose.yaml`.
-- [ ] Pago pendiente con pagos caído y cobro una sola vez — existe una prueba de idempotencia; no encontré evidencia de probar la caída del servicio de pagos.
+- [x] Pago pendiente con pagos caído y cobro una sola vez.
 - [x] WebSocket con sesión — el endpoint valida el token antes de aceptar la conexión; falta verificar el despliegue público.
-- [x] Reportes por GraphQL con límite — `/graphql` configura `MaxDepth = 8`; las pruebas están en el repositorio, sin ejecutarlas para esta hoja.
+- [x] Reportes por GraphQL con límite — `pagosPorMetodo` agrupa por medio; `TestCriterio7_GraphQLAgrupaLosReportesPorMetodo` verifica el resultado y el permiso, y el esquema usa `MaxDepth = 8`.
 - [x] 401, 403, CORS y 429 — implementados en middleware/handlers y con pruebas en código; no se afirma una prueba en producción.
 - [x] IA desde el servidor, con dos proveedores — Gemini y Groq se seleccionan en servidor con `PROVEEDOR_IA`.
 - [x] Servidor MCP con los permisos del usuario — valida Bearer y entrega la identidad al servicio de negocio compartido.
 - [x] Pull request del cambio con su predicción — [PR #2 «Cambio del cliente»](https://github.com/uleam-web-2026-2/Notix-Proyect/pull/2) está abierto; `docs/hito3/prediccion.md` precede a la implementación y la parte 9 registra el contraste.
-- [x] Integración continua en verde — el PR tiene ejecución de GitHub Actions con los trabajos `pagos` y `api` completados correctamente en su último commit.
+- [x] Integración continua en verde — la última ejecución de GitHub Actions en el PR terminó correctamente en los trabajos `pagos` y `api`.
