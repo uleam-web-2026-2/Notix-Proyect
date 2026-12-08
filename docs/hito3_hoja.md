@@ -305,17 +305,20 @@ No sustituyo estas mediciones con las pruebas de usabilidad.
 
 ## Parte 9 · El cambio anunciado
 
-No encontré enlace a pull request ni predicción escrita. La plantilla
-[`docs/hito3/prediccion.md`](hito3/prediccion.md) sigue vacía. No asigno archivos
-predichos ni presento un PR como existente.
+El pull request [#2 · Cambio del cliente](https://github.com/uleam-web-2026-2/Notix-Proyect/pull/2) está abierto y sin fusionar. La predicción para los criterios 8 y 9 está en [`docs/hito3/prediccion.md`](hito3/prediccion.md), en el commit `415d392`, anterior a la implementación.
 
-| Enlace al pull request |
-|---|
-| Pendiente de registrar |
+La siguiente tabla compara la predicción con los archivos tocados para los criterios 8 y 9, hasta el commit `d7df25c` que los marca listos.
 
-| Archivo predicho | Archivo tocado de verdad |
+| Archivo predicho | Archivo tocado de verdad en los criterios 8 y 9 |
 |---|---|
-| Pendiente: no hay predicción registrada | Pendiente de identificar el PR/cambio anunciado |
+| `internal/tableros/pago.go` | Sí, `4657f5d` |
+| `internal/tableros/pagar.go` | Sí, `4657f5d` |
+| `internal/almacen/pagos.go` | Sí, `4657f5d` |
+| `internal/transporte/pagos.go` | Sí, `4657f5d` |
+| `internal/httpapi/router.go` | No |
+| `internal/transporte/pagos_criterios_test.go` | Sí, `4657f5d` |
+
+De los cinco archivos contados para la métrica, los cinco estaban predichos; se tocaron cinco de los seis predichos. `docs/` se excluye de esa métrica según el PDF. La etapa 8–9 agregó 657 líneas y eliminó 36. Ningún archivo de `pagos/` ni prueba preexistente fue modificado en el pull request.
 
 ## Parte 10 · Recuadro de cumplimiento
 
