@@ -4,6 +4,8 @@ package almacen
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -98,6 +100,28 @@ func (a *Pagos) VencerPago(clave string, ahora time.Time) error {
 		Update("estado", tableros.PagoVencido).Error
 }
 
+// PagosPorMetodo agrega las solicitudes por forma de pago para los reportes.
+func (a *Pagos) PagosPorMetodo() ([]tableros.ResumenPagoPorMetodo, error) {
+	var filas []struct {
+		Metodo       string `gorm:"column:metodo"`
+		Cantidad     int64  `gorm:"column:cantidad"`
+		MontoCobrado int64  `gorm:"column:monto_cobrado"`
+	}
+	err := a.DB.Model(&tableros.SolicitudPago{}).
+		Select("metodo, COUNT(*) AS cantidad, COALESCE(SUM(monto_cobrado), 0) AS monto_cobrado").
+		Group("metodo").Order("metodo").Scan(&filas).Error
+	if err != nil {
+		return nil, err
+	}
+	resumen := make([]tableros.ResumenPagoPorMetodo, 0, len(filas))
+	for _, fila := range filas {
+		resumen = append(resumen, tableros.ResumenPagoPorMetodo{
+			Metodo: fila.Metodo, Cantidad: int32(fila.Cantidad), MontoCobrado: int32(fila.MontoCobrado),
+		})
+	}
+	return resumen, nil
+}
+
 // ConfirmarPagoLocal confirma efectivo en la API y cambia el plan en una sola
 // transacción. El comprobante no se exige para el efectivo.
 func (a *Pagos) ConfirmarPagoLocal(tableroID, usuarioID uint, comprobante string, ahora time.Time) (tableros.SolicitudPago, error) {
@@ -115,7 +139,10 @@ func (a *Pagos) ConfirmarPagoLocal(tableroID, usuarioID uint, comprobante string
 		if err := validarPagoPendiente(solicitud); err != nil {
 			return err
 		}
-		if solicitud.Metodo != tableros.MetodoEfectivo {
+		if solicitud.Metodo == tableros.MetodoDeUna && strings.TrimSpace(comprobante) == "" {
+			return fmt.Errorf("%w: DeUna requiere número de comprobante", tableros.ErrInvalido)
+		}
+		if solicitud.Metodo != tableros.MetodoEfectivo && solicitud.Metodo != tableros.MetodoDeUna {
 			return tableros.ErrTransicion
 		}
 		res := tx.Model(&tableros.SolicitudPago{}).

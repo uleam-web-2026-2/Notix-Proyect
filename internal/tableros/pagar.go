@@ -78,14 +78,14 @@ func (s *Servicio) Pagar(tableroID, userID uint, tarjeta, cupon string) (Solicit
 	return sol, nil
 }
 
-// PagarConMetodo crea una solicitud simulada en la API para el efectivo local.
-// Las solicitudes con tarjeta conservan el flujo existente hacia pagos/.
+// PagarConMetodo crea DeUna y efectivo dentro de la API principal. Solo tarjeta
+// conserva el flujo existente hacia el microservicio pagos/.
 func (s *Servicio) PagarConMetodo(tableroID, userID uint, metodo, tarjeta, cupon string) (SolicitudPago, error) {
 	metodo = strings.ToLower(strings.TrimSpace(metodo))
 	if metodo == "" || metodo == MetodoTarjeta {
 		return s.Pagar(tableroID, userID, tarjeta, cupon)
 	}
-	if metodo != MetodoEfectivo {
+	if metodo != MetodoEfectivo && metodo != MetodoDeUna {
 		return SolicitudPago{}, fmt.Errorf("%w: método de pago no admitido", ErrInvalido)
 	}
 	locales, ok := s.pagos.(RepositorioPagosLocales)
@@ -110,13 +110,19 @@ func (s *Servicio) PagarConMetodo(tableroID, userID uint, metodo, tarjeta, cupon
 		return SolicitudPago{}, err
 	}
 	ahora := time.Now()
-	expira := ahora.Add(2 * time.Hour)
+	duracion := 2 * time.Hour
+	prefijo := "EF-"
+	if metodo == MetodoDeUna {
+		duracion = 24 * time.Hour
+		prefijo = "DN-"
+	}
+	expira := ahora.Add(duracion)
 	clave := rand.Text()
 	sol := SolicitudPago{
 		TableroID:  tableroID,
 		Clave:      clave,
-		Referencia: "EF-" + clave,
-		Metodo:     MetodoEfectivo,
+		Referencia: prefijo + clave,
+		Metodo:     metodo,
 		Monto:      PrecioPorTablero,
 		Cupon:      strings.ToUpper(strings.TrimSpace(cupon)),
 		Estado:     PagoPendiente,
@@ -132,14 +138,18 @@ func (s *Servicio) PagarConMetodo(tableroID, userID uint, metodo, tarjeta, cupon
 	return sol, nil
 }
 
-// ConfirmarEfectivo acredita el pago local solo cuando el propietario lo confirma.
-// No recibe comprobante porque el pago en efectivo no tiene número de voucher.
-func (s *Servicio) ConfirmarEfectivo(tableroID, userID uint) (SolicitudPago, error) {
+// ConfirmarPago acredita un pago gestionado en la API. DeUna requiere número
+// de comprobante; el efectivo se confirma sin voucher.
+func (s *Servicio) ConfirmarPago(tableroID, userID uint, comprobante string) (SolicitudPago, error) {
+	comprobante = strings.TrimSpace(comprobante)
+	if len(comprobante) > 120 {
+		return SolicitudPago{}, fmt.Errorf("%w: el número de comprobante no puede superar 120 caracteres", ErrInvalido)
+	}
 	locales, ok := s.pagos.(RepositorioPagosLocales)
 	if !ok {
 		return SolicitudPago{}, fmt.Errorf("%w: pagos locales no configurados", ErrInvalido)
 	}
-	sol, err := locales.ConfirmarPagoLocal(tableroID, userID, "", time.Now())
+	sol, err := locales.ConfirmarPagoLocal(tableroID, userID, comprobante, time.Now())
 	if err != nil {
 		return SolicitudPago{}, err
 	}
@@ -157,6 +167,11 @@ func (s *Servicio) ConfirmarEfectivo(tableroID, userID uint) (SolicitudPago, err
 		s.avisos.Enviar(fmt.Sprint(t.CreadorID), AvisoTablero("pago_aprobado", t.ID, t.Plan))
 	}
 	return sol, nil
+}
+
+// ConfirmarEfectivo conserva el método explícito para los casos de efectivo.
+func (s *Servicio) ConfirmarEfectivo(tableroID, userID uint) (SolicitudPago, error) {
+	return s.ConfirmarPago(tableroID, userID, "")
 }
 
 // CancelarPago anula la solicitud pendiente del tablero. La solicitud queda

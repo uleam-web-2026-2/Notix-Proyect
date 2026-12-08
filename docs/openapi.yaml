@@ -483,8 +483,10 @@ paths:
       summary: Pide el cobro de un tablero en plan prueba
       description: >-
         Con metodo tarjeta, responde enseguida y el resultado llega por la cola.
-        Con metodo efectivo, la API conserva una solicitud local pendiente que
-        vence en dos horas y no requiere comprobante para confirmarla.
+        DeUna entrega una referencia simulada y vence a las 24 horas. Efectivo
+        queda pendiente en la API y vence a las dos horas. Ambos medios locales
+        se confirman dentro de la API; son simulados, no cobran dinero real ni
+        se conectan con un banco.
       requestBody:
         required: true
         content:
@@ -492,9 +494,7 @@ paths:
             schema:
               $ref: "#/components/schemas/PagoNuevo"
             example:
-              metodo: "tarjeta"
-              tarjeta: "4242 4242 4242 4242"
-              cupon: "BIENVENIDA10"
+              metodo: "deuna"
       responses:
         "202":
           description: El pago quedó pendiente.
@@ -555,13 +555,23 @@ paths:
     parameters:
       - $ref: "#/components/parameters/ID"
     post:
-      operationId: confirmarPagoEfectivo
+      operationId: confirmarPagoLocal
       tags: [Pagos]
-      summary: Confirma el pago en efectivo en el servidor local
+      summary: Confirma un pago local de DeUna o efectivo
       description: >-
-        Solo el rol propietario puede confirmar el efectivo. No requiere número
-        de comprobante. El pago pendiente vence a las dos horas; si ya se anuló
-        o venció, responde 409. La confirmación cambia el tablero a pro.
+        Solo el rol propietario puede confirmar. DeUna requiere número de
+        comprobante; efectivo no requiere voucher. DeUna vence a las 24 horas y
+        efectivo a las dos. Si el pago ya se anuló o venció, responde 409.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                comprobante:
+                  type: string
+                  maxLength: 120
       responses:
         "200":
           description: Pago en efectivo confirmado.
@@ -577,6 +587,42 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/PagoEnCurso"
+  /graphql:
+    post:
+      operationId: reportesPagosPorMetodo
+      tags: [Pagos]
+      summary: Consulta el total de pagos agrupados por método
+      description: Solo el rol propietario puede consultar los reportes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  type: string
+                  example: "{ pagosPorMetodo { metodo cantidad montoCobrado } }"
+                operationName:
+                  type: string
+                variables:
+                  type: object
+                  additionalProperties: true
+      responses:
+        "200":
+          description: Resultado GraphQL. Incluye cantidad y monto cobrado por método.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /salud:
     get:
       operationId: salud
@@ -944,7 +990,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     PagoEnCurso:
-      description: Ya hay un pago pendiente o aprobado para este tablero.
+      description: Existe un pago activo o la solicitud ya fue anulada o venció.
       content:
         application/json:
           schema:
@@ -1269,7 +1315,7 @@ components:
       properties:
         metodo:
           type: string
-          enum: [tarjeta, efectivo]
+          enum: [tarjeta, deuna, efectivo]
           default: tarjeta
         tarjeta:
           type: string
@@ -1285,7 +1331,7 @@ components:
           type: integer
         metodo:
           type: string
-          enum: [tarjeta, efectivo]
+          enum: [tarjeta, deuna, efectivo]
         referencia:
           type: string
           description: Referencia de la solicitud local, cuando aplica.
