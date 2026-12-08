@@ -61,13 +61,29 @@ func (r *Resolver) TareasPorPrioridad(ctx context.Context) ([]*TableroConPriorid
 	return out, nil
 }
 
+// PagosPorMetodo resuelve el resumen agregado de solicitudes por método.
+func (r *Resolver) PagosPorMetodo(ctx context.Context) ([]*PagoPorMetodoResolver, error) {
+	if _, ok := UserIDFrom(ctx); !ok {
+		return nil, nil
+	}
+	filas, err := r.reportes.PagosPorMetodo()
+	if err != nil {
+		return nil, err
+	}
+	resultado := make([]*PagoPorMetodoResolver, 0, len(filas))
+	for _, fila := range filas {
+		resultado = append(resultado, &PagoPorMetodoResolver{fila: fila})
+	}
+	return resultado, nil
+}
+
 // ── Tipos de respuesta ─────────────────────────────────────────────────────
 
 type TableroConColumnasResolver struct {
 	fila services.FilaTablaCols
 }
 
-func (r *TableroConColumnasResolver) ID() gql.ID    { return idStr(r.fila.Tablero.ID) }
+func (r *TableroConColumnasResolver) ID() gql.ID     { return idStr(r.fila.Tablero.ID) }
 func (r *TableroConColumnasResolver) Titulo() string { return r.fila.Tablero.Titulo }
 func (r *TableroConColumnasResolver) Columnas() []*ColumnaConTareasResolver {
 	var out []*ColumnaConTareasResolver
@@ -86,6 +102,7 @@ type ColumnaConTareasResolver struct {
 func (r *ColumnaConTareasResolver) ID() gql.ID     { return idStr(r.cc.Columna.ID) }
 func (r *ColumnaConTareasResolver) Nombre() string { return r.cc.Columna.Nombre }
 func (r *ColumnaConTareasResolver) Orden() int32   { return int32(r.cc.Columna.Orden) }
+
 // Tablero: referencia hacia atrás. Devuelve el mismo objeto padre ya cargado:
 // los datos son los mismos que ya vio el nivel superior, sin consulta extra.
 func (r *ColumnaConTareasResolver) Tablero() *TableroConColumnasResolver { return r.padre }
@@ -120,15 +137,24 @@ type GrupoPrioridadResolver struct {
 func (r *GrupoPrioridadResolver) Prioridad() string { return r.g.Prioridad }
 func (r *GrupoPrioridadResolver) Total() int32      { return int32(r.g.Total) }
 
+type PagoPorMetodoResolver struct {
+	fila services.PagoPorMetodo
+}
+
+func (r *PagoPorMetodoResolver) Metodo() string      { return r.fila.Metodo }
+func (r *PagoPorMetodoResolver) Cantidad() int32     { return r.fila.Cantidad }
+func (r *PagoPorMetodoResolver) MontoCobrado() int32 { return r.fila.MontoCobrado }
+
 type TareaResumenResolver struct {
 	t   models.Tarea
 	col *ColumnaConTareasResolver // referencia hacia atrás para Tarea.columna
 }
 
-func (r *TareaResumenResolver) ID() gql.ID         { return idStr(r.t.ID) }
-func (r *TareaResumenResolver) Titulo() string     { return r.t.Titulo }
-func (r *TareaResumenResolver) Estado() string     { return r.t.Estado }
-func (r *TareaResumenResolver) Prioridad() string  { return r.t.Prioridad }
+func (r *TareaResumenResolver) ID() gql.ID        { return idStr(r.t.ID) }
+func (r *TareaResumenResolver) Titulo() string    { return r.t.Titulo }
+func (r *TareaResumenResolver) Estado() string    { return r.t.Estado }
+func (r *TareaResumenResolver) Prioridad() string { return r.t.Prioridad }
+
 // Columna: referencia hacia atrás. Devuelve la columna padre ya cargada,
 // sin consulta extra a la base.
 func (r *TareaResumenResolver) Columna() *ColumnaConTareasResolver { return r.col }

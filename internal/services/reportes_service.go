@@ -1,6 +1,10 @@
 package services
 
-import "notix/internal/models"
+import (
+	"fmt"
+
+	"notix/internal/models"
+)
 
 // ReporteRepository es lo que el servicio de reportes necesita.
 // Los resolvedores llaman a ReporteService; ReporteService llama a este
@@ -12,16 +16,40 @@ type ReporteRepository interface {
 	ColumnasPorTablero(tableroID uint) ([]models.Columna, error)
 }
 
+// PagoPorMetodo es una fila del resumen de pagos que consulta GraphQL.
+type PagoPorMetodo struct {
+	Metodo       string
+	Cantidad     int32
+	MontoCobrado int32
+}
+
+// ReportePagosRepository agrega las solicitudes por medio de pago.
+type ReportePagosRepository interface {
+	PagosPorMetodo() ([]PagoPorMetodo, error)
+}
+
 // ReporteService calcula los reportes a partir de los datos del repositorio.
 // La revisión del rol (solo propietario) la hace el handler GraphQL en un
 // único lugar, antes de llamar a estos métodos.
 type ReporteService struct {
-	repo    ReporteRepository
-	tablRepo TableroRepository
+	repo      ReporteRepository
+	tablRepo  TableroRepository
+	pagosRepo ReportePagosRepository
 }
 
 func NewReporteService(repo ReporteRepository, tablRepo TableroRepository) *ReporteService {
 	return &ReporteService{repo: repo, tablRepo: tablRepo}
+}
+
+// PagosCon conecta el repositorio que agrega las solicitudes por método.
+func (s *ReporteService) PagosCon(repo ReportePagosRepository) { s.pagosRepo = repo }
+
+// PagosPorMetodo devuelve los totales agrupados por el método registrado.
+func (s *ReporteService) PagosPorMetodo() ([]PagoPorMetodo, error) {
+	if s.pagosRepo == nil {
+		return nil, fmt.Errorf("repositorio de reporte de pagos sin configurar")
+	}
+	return s.pagosRepo.PagosPorMetodo()
 }
 
 // FilaTablaCols es la vista que devuelve tareasPorColumna.

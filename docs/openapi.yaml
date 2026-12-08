@@ -482,10 +482,11 @@ paths:
       tags: [Pagos]
       summary: Pide el cobro de un tablero en plan prueba
       description: >-
-        Responde enseguida, sin esperar al microservicio de pagos: el pago
-        queda pendiente y su resultado llega por la cola (aviso pago_aprobado
-        o pago_rechazado por el WebSocket). Tarjeta 4242 4242 4242 4242 se aprueba;
-        4000 0000 0000 0002 se rechaza.
+        Con metodo tarjeta, responde enseguida y el resultado llega por la cola.
+        DeUna entrega una referencia simulada y vence a las 24 horas. Efectivo
+        queda pendiente en la API y vence a las dos horas. Ambos medios locales
+        se confirman dentro de la API; son simulados, no cobran dinero real ni
+        se conectan con un banco.
       requestBody:
         required: true
         content:
@@ -493,8 +494,7 @@ paths:
             schema:
               $ref: "#/components/schemas/PagoNuevo"
             example:
-              tarjeta: "4242 4242 4242 4242"
-              cupon: "BIENVENIDA10"
+              metodo: "deuna"
       responses:
         "202":
           description: El pago quedó pendiente.
@@ -533,6 +533,96 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: cancelarPagoTablero
+      tags: [Pagos]
+      summary: Anula el pago pendiente del tablero
+      description: >-
+        Conserva la solicitud con estado anulado. Una confirmación posterior no
+        puede aprobarla y responde 409. Solo el propietario puede cancelar.
+      responses:
+        "204":
+          description: El pago pendiente quedó anulado.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/PagoEnCurso"
+  /tableros/{id}/pago/confirmar:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      operationId: confirmarPagoLocal
+      tags: [Pagos]
+      summary: Confirma un pago local de DeUna o efectivo
+      description: >-
+        Solo el rol propietario puede confirmar. DeUna requiere número de
+        comprobante; efectivo no requiere voucher. DeUna vence a las 24 horas y
+        efectivo a las dos. Si el pago ya se anuló o venció, responde 409.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                comprobante:
+                  type: string
+                  maxLength: 120
+      responses:
+        "200":
+          description: Pago en efectivo confirmado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pago"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/PagoEnCurso"
+  /graphql:
+    post:
+      operationId: reportesPagosPorMetodo
+      tags: [Pagos]
+      summary: Consulta el total de pagos agrupados por método
+      description: Solo el rol propietario puede consultar los reportes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  type: string
+                  example: "{ pagosPorMetodo { metodo cantidad montoCobrado } }"
+                operationName:
+                  type: string
+                variables:
+                  type: object
+                  additionalProperties: true
+      responses:
+        "200":
+          description: Resultado GraphQL. Incluye cantidad y monto cobrado por método.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /salud:
     get:
       operationId: salud
@@ -900,7 +990,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     PagoEnCurso:
-      description: Ya hay un pago pendiente o aprobado para este tablero.
+      description: Existe un pago activo o la solicitud ya fue anulada o venció.
       content:
         application/json:
           schema:
@@ -1222,23 +1312,32 @@ components:
               type: string
     PagoNuevo:
       type: object
-      required: [tarjeta]
       properties:
+        metodo:
+          type: string
+          enum: [tarjeta, deuna, efectivo]
+          default: tarjeta
         tarjeta:
           type: string
-          description: "16 dígitos. 4242424242424242 se aprueba; 4000000000000002 se rechaza."
+          description: "Para metodo tarjeta: 16 dígitos. 4242424242424242 se aprueba; 4000000000000002 se rechaza."
         cupon:
           type: string
           description: "Código de descuento opcional (p.ej. BIENVENIDA10)."
     Pago:
       type: object
-      required: [tablero_id, estado, monto, cupon, monto_cobrado, motivo]
+      required: [tablero_id, metodo, estado, monto, cupon, monto_cobrado, motivo]
       properties:
         tablero_id:
           type: integer
+        metodo:
+          type: string
+          enum: [tarjeta, deuna, efectivo]
+        referencia:
+          type: string
+          description: Referencia de la solicitud local, cuando aplica.
         estado:
           type: string
-          enum: [pendiente, aprobado, rechazado]
+          enum: [pendiente, aprobado, rechazado, vencido, anulado]
         monto:
           type: integer
           description: "Centavos, antes de aplicar el cupón."
@@ -1250,3 +1349,7 @@ components:
         motivo:
           type: string
           description: "Razón del rechazo si el estado es rechazado; vacío en otro caso."
+        expira_en:
+          type: string
+          format: date-time
+          description: Fecha de vencimiento del pago local, si corresponde.

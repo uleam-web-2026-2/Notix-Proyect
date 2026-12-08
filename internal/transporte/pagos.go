@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"notix/internal/middleware"
+	"notix/internal/models"
 	"notix/internal/tableros"
 )
 
@@ -21,32 +24,45 @@ func RutasDePago(mux *http.ServeMux, auth middleware.Authenticator, svc *tablero
 	mux.Handle("GET /tableros/{id}/pago", middleware.RequireAuth(auth, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		verPagoTablero(w, r, svc)
 	})))
+	mux.Handle("POST /tableros/{id}/pago/confirmar", middleware.RequireAuth(auth, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		confirmarPagoLocal(w, r, svc)
+	})))
+	mux.Handle("DELETE /tableros/{id}/pago", middleware.RequireAuth(auth, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cancelarPago(w, r, svc)
+	})))
 }
 
 // PagoPeticion: lo que manda el formulario «Pago de prueba».
 type PagoPeticion struct {
+	Metodo  string `json:"metodo"`
 	Tarjeta string `json:"tarjeta"`
 	Cupon   string `json:"cupon"`
 }
 
 // PagoRespuesta: lo que el cliente necesita para mostrar el estado del pago.
 type PagoRespuesta struct {
-	TableroID    uint   `json:"tablero_id"`
-	Estado       string `json:"estado"` // pendiente, aprobado o rechazado
-	Monto        int    `json:"monto"`  // centavos
-	Cupon        string `json:"cupon"`
-	MontoCobrado int    `json:"monto_cobrado"`
-	Motivo       string `json:"motivo"`
+	TableroID    uint       `json:"tablero_id"`
+	Metodo       string     `json:"metodo"`
+	Referencia   string     `json:"referencia,omitempty"`
+	Estado       string     `json:"estado"` // pendiente, aprobado o rechazado
+	Monto        int        `json:"monto"`  // centavos
+	Cupon        string     `json:"cupon"`
+	MontoCobrado int        `json:"monto_cobrado"`
+	Motivo       string     `json:"motivo"`
+	ExpiraEn     *time.Time `json:"expira_en,omitempty"`
 }
 
 func nuevoPago(s tableros.SolicitudPago) PagoRespuesta {
 	return PagoRespuesta{
 		TableroID:    s.TableroID,
+		Metodo:       s.Metodo,
+		Referencia:   s.Referencia,
 		Estado:       s.Estado,
 		Monto:        s.Monto,
 		Cupon:        s.Cupon,
 		MontoCobrado: s.MontoCobrado,
 		Motivo:       s.Motivo,
+		ExpiraEn:     s.ExpiraEn,
 	}
 }
 
@@ -65,12 +81,62 @@ func pagarTablero(w http.ResponseWriter, r *http.Request, svc *tableros.Servicio
 		writeUnauthorized(w)
 		return
 	}
-	sol, err := svc.Pagar(id, principal.UserID, pedido.Tarjeta, pedido.Cupon)
+	sol, err := svc.PagarConMetodo(id, principal.UserID, pedido.Metodo, pedido.Tarjeta, pedido.Cupon)
 	if err != nil {
 		responderErrorDePago(w, err)
 		return
 	}
 	escribirJSON(w, http.StatusAccepted, nuevoPago(sol))
+}
+
+func confirmarPagoLocal(w http.ResponseWriter, r *http.Request, svc *tableros.Servicio) {
+	principal, ok := middleware.PrincipalFrom(r.Context())
+	if !ok {
+		writeUnauthorized(w)
+		return
+	}
+	if principal.Role != models.RolPropietario {
+		escribirErrorPago(w, http.StatusForbidden, "solo el rol propietario puede confirmar un pago")
+		return
+	}
+	id, ok := leerIDTablero(w, r)
+	if !ok {
+		return
+	}
+	var pedido struct {
+		Comprobante string `json:"comprobante"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&pedido); err != nil && err != io.EOF {
+		escribirErrorPago(w, http.StatusBadRequest, "el cuerpo JSON no es válido")
+		return
+	}
+	sol, err := svc.ConfirmarPago(id, principal.UserID, pedido.Comprobante)
+	if err != nil {
+		responderErrorDePago(w, err)
+		return
+	}
+	escribirJSON(w, http.StatusOK, nuevoPago(sol))
+}
+
+func cancelarPago(w http.ResponseWriter, r *http.Request, svc *tableros.Servicio) {
+	principal, ok := middleware.PrincipalFrom(r.Context())
+	if !ok {
+		writeUnauthorized(w)
+		return
+	}
+	if principal.Role != models.RolPropietario {
+		escribirErrorPago(w, http.StatusForbidden, "solo el rol propietario puede cancelar un pago")
+		return
+	}
+	id, ok := leerIDTablero(w, r)
+	if !ok {
+		return
+	}
+	if _, err := svc.CancelarPago(id, principal.UserID); err != nil {
+		responderErrorDePago(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func verPagoTablero(w http.ResponseWriter, r *http.Request, svc *tableros.Servicio) {
@@ -113,6 +179,10 @@ func responderErrorDePago(w http.ResponseWriter, err error) {
 		escribirErrorPago(w, http.StatusNotFound, "este tablero todavía no tiene pagos")
 	case errors.Is(err, tableros.ErrTransicion):
 		escribirErrorPago(w, http.StatusUnprocessableEntity, err.Error())
+	case errors.Is(err, tableros.ErrInvalido):
+		escribirErrorPago(w, http.StatusUnprocessableEntity, err.Error())
+	case errors.Is(err, tableros.ErrPagoVencido), errors.Is(err, tableros.ErrPagoAnulado):
+		escribirErrorPago(w, http.StatusConflict, err.Error())
 	case errors.Is(err, tableros.ErrNoExiste):
 		escribirErrorPago(w, http.StatusNotFound, "tablero no encontrado")
 	default:
@@ -144,7 +214,7 @@ func AtenderCobros(svc *tableros.Servicio) func(context.Context, []byte) error {
 			return nil // un mensaje roto no se arregla reintentando: se descarta
 		}
 		err := svc.ResolverPago(m)
-		if errors.Is(err, tableros.ErrNoExiste) || errors.Is(err, tableros.ErrInvalido) {
+		if errors.Is(err, tableros.ErrNoExiste) || errors.Is(err, tableros.ErrInvalido) || errors.Is(err, tableros.ErrPagoAnulado) || errors.Is(err, tableros.ErrPagoVencido) {
 			slog.Warn("cobro_resuelto descartado", "clave", m.Clave, "motivo", err.Error())
 			return nil
 		}

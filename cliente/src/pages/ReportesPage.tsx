@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { getTareasPorColumna, getTareasPorPrioridad } from '@/api/graphql'
+import { getTareasPorColumna, getTareasPorPrioridad, getPagosPorMetodo } from '@/api/graphql'
 import { ApiError } from '@/api/client'
 
 function mensajeErrorReporte(error: unknown) {
@@ -11,6 +11,7 @@ function mensajeErrorReporte(error: unknown) {
 export default function ReportesPage() {
   const columnas = useQuery({ queryKey: ['gql-columnas'], queryFn: getTareasPorColumna })
   const prioridades = useQuery({ queryKey: ['gql-prioridades'], queryFn: getTareasPorPrioridad })
+  const pagos = useQuery({ queryKey: ['gql-pagos-por-metodo'], queryFn: getPagosPorMetodo })
 
   return (
     <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
@@ -61,6 +62,34 @@ export default function ReportesPage() {
               ))}
             </div>
           ))}
+        </section>
+
+        {/* Reporte 3: solicitudes y monto cobrado por método de pago */}
+        <section>
+          <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '1rem' }}>Pagos por método</h2>
+          {pagos.isLoading && <p style={{ color: '#64748b' }}>Cargando pagos…</p>}
+          {pagos.isError && <p role="alert" style={{ color: '#b91c1c' }}>{mensajeErrorReporte(pagos.error)}</p>}
+          {!pagos.isLoading && !pagos.isError && pagos.data?.pagosPorMetodo?.length === 0 && (
+            <p style={{ color: '#64748b' }}>Aún no hay solicitudes de pago.</p>
+          )}
+          {pagos.data?.pagosPorMetodo && pagos.data.pagosPorMetodo.length > 0 && (
+            <div style={{ overflowX: 'auto', background: 'white', borderRadius: '10px', padding: '1rem', boxShadow: '0 1px 3px rgba(0,0,0,0.08)' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                <thead><tr>
+                  <th style={{ padding: '0.6rem', borderBottom: '1px solid #e2e8f0' }}>Método</th>
+                  <th style={{ padding: '0.6rem', borderBottom: '1px solid #e2e8f0' }}>Solicitudes</th>
+                  <th style={{ padding: '0.6rem', borderBottom: '1px solid #e2e8f0' }}>Monto cobrado (centavos)</th>
+                </tr></thead>
+                <tbody>{pagos.data.pagosPorMetodo.map(p => (
+                  <tr key={p.metodo}>
+                    <td style={{ padding: '0.6rem', borderBottom: '1px solid #f1f5f9', textTransform: 'capitalize' }}>{p.metodo === 'deuna' ? 'DeUna' : p.metodo}</td>
+                    <td style={{ padding: '0.6rem', borderBottom: '1px solid #f1f5f9' }}>{p.cantidad}</td>
+                    <td style={{ padding: '0.6rem', borderBottom: '1px solid #f1f5f9' }}>{p.montoCobrado}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
         </section>
       </main>
     </div>

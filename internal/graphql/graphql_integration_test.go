@@ -13,6 +13,15 @@ import (
 
 // ── Fakes para las pruebas de integración del esquema ─────────────────────
 
+type repoPagosFalso struct{}
+
+func (r repoPagosFalso) PagosPorMetodo() ([]services.PagoPorMetodo, error) {
+	return []services.PagoPorMetodo{
+		{Metodo: "deuna", Cantidad: 2, MontoCobrado: 180},
+		{Metodo: "efectivo", Cantidad: 1, MontoCobrado: 100},
+	}, nil
+}
+
 type repoReporteFalso struct{}
 
 func (r *repoReporteFalso) TareasPorTablero(_ uint) ([]models.Tarea, error) {
@@ -40,10 +49,10 @@ func (r *repoTableroFalso) Buscar(id uint) (models.Tablero, error) {
 	return models.Tablero{ID: id, Titulo: "Mi tablero", CreadorID: 42, Plan: "prueba"}, nil
 }
 
-func (r *repoTableroFalso) Crear(_ *models.Tablero) error { return nil }
+func (r *repoTableroFalso) Crear(_ *models.Tablero) error         { return nil }
 func (r *repoTableroFalso) Actualizar(_ uint, _, _ *string) error { return nil }
-func (r *repoTableroFalso) PagoVivo(_ uint) (bool, error) { return false, nil }
-func (r *repoTableroFalso) EliminarConTodo(_ uint) error { return nil }
+func (r *repoTableroFalso) PagoVivo(_ uint) (bool, error)         { return false, nil }
+func (r *repoTableroFalso) EliminarConTodo(_ uint) error          { return nil }
 
 func newSchemaDeTest() *gql.Schema {
 	svc := services.NewReporteService(&repoReporteFalso{}, &repoTableroFalso{})
@@ -64,6 +73,22 @@ func TestTareasPorColumnaDevuelveDatos(t *testing.T) {
 	}
 	if resp.Data == nil {
 		t.Fatal("data nulo")
+	}
+}
+
+// pagosPorMetodo conserva separados los totales de cada medio en el esquema principal.
+func TestCriterio7_GraphQLAgrupaLosReportesPorMetodo(t *testing.T) {
+	svc := services.NewReporteService(&repoReporteFalso{}, &repoTableroFalso{})
+	svc.PagosCon(repoPagosFalso{})
+	schema := newSchemaForTest(NewResolver(svc))
+	resp := ejecutar(schema, 42, `{ pagosPorMetodo { metodo cantidad montoCobrado } }`)
+	if len(resp.Errors) > 0 {
+		t.Fatalf("errores inesperados: %v", resp.Errors)
+	}
+	for _, esperado := range []string{`"metodo":"deuna"`, `"cantidad":2`, `"metodo":"efectivo"`, `"montoCobrado":100`} {
+		if !strings.Contains(string(resp.Data), esperado) {
+			t.Errorf("la respuesta GraphQL no incluye %s: %s", esperado, resp.Data)
+		}
 	}
 }
 
