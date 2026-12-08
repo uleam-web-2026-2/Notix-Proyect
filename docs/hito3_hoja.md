@@ -247,21 +247,27 @@ el funcionamiento del despliegue quedan pendientes de comprobar.
 
 ## Parte 6 · Reportes con GraphQL
 
-`POST /graphql` requiere sesión y el handler permite el rol `propietario`. El
-servidor configura `MaxDepth = 8` y desactiva la introspección.
+En esta rama, `POST /graphql` requiere una sesión válida y solo permite el rol
+`propietario`. El esquema está en `internal/transporte/reportes.go` y limita la
+profundidad a 8.
 
-### Consultas
+### Consulta de pagos por método
 
 | Consulta | Ejemplo GraphQL | Rol autorizado |
 |---|---|---|
-| 1 · Tareas por columna | `{ tareasPorColumna { id titulo columnas { id nombre tareas { id titulo estado prioridad } } } }` | propietario |
-| 2 · Tareas por prioridad | `{ tareasPorPrioridad { id titulo prioridades { prioridad total } } }` | propietario |
+| Pagos agrupados por método | `{ pagosPorMetodo { metodo cantidad montoCobrado } }` | propietario |
 
-### Límite y consulta que lo supera
+La respuesta incluye una fila por método con el número de solicitudes y la suma
+de `monto_cobrado` en centavos. La agregación se hace en
+`internal/almacen/pagos.go`. `TestCriterio7_GraphQLAgrupaLosReportesPorMetodo`
+comprueba que DeUna y efectivo aparezcan separados y que el rol colaborador
+reciba `403`.
 
-| Límite configurado | Consulta que lo supera |
+### Límite
+
+| Límite configurado | Verificación |
 |---|---|
-| Profundidad máxima 8 (`internal/graphql/handler.go`) | Prueba depth 9 en `internal/graphql/introspection_test.go`: `{ tareasPorColumna { columnas { tablero { columnas { tablero { columnas { tablero { columnas { id } } } } } } } } }`. La prueba existe; no se ejecutó para esta hoja. |
+| Profundidad máxima 8 (`graphql.MaxDepth(8)`) | Configurada en `internal/transporte/reportes.go`. La prueba de criterio 7 verifica agrupación y permiso; no hay una prueba específica de profundidad en esta rama. |
 
 ## Parte 7 · IA y servidor MCP
 
@@ -334,5 +340,5 @@ De los cinco archivos contados para la métrica, los cinco estaban predichos; se
 - [x] 401, 403, CORS y 429 — implementados en middleware/handlers y con pruebas en código; no se afirma una prueba en producción.
 - [x] IA desde el servidor, con dos proveedores — Gemini y Groq se seleccionan en servidor con `PROVEEDOR_IA`.
 - [x] Servidor MCP con los permisos del usuario — valida Bearer y entrega la identidad al servicio de negocio compartido.
-- [ ] Pull request del cambio con su predicción — no se encontró el PR ni una predicción completada.
-- [ ] Integración continua en verde — el estado actual de CI no se verificó.
+- [x] Pull request del cambio con su predicción — [PR #2 «Cambio del cliente»](https://github.com/uleam-web-2026-2/Notix-Proyect/pull/2) está abierto; `docs/hito3/prediccion.md` precede a la implementación y la parte 9 registra el contraste.
+- [x] Integración continua en verde — el PR tiene ejecución de GitHub Actions con los trabajos `pagos` y `api` completados correctamente en su último commit.
